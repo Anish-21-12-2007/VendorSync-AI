@@ -1,0 +1,101 @@
+{
+  "company_profile": {
+    "legal_name": "VayuCloud Technologies Pvt. Ltd.",
+    "trade_name": "VayuCloud",
+    "entity_type": "Private Limited Company",
+    "account_type": "company",
+    "industry_category": "Enterprise Cloud Infrastructure & Managed DevOps Services",
+    "cin": "U72900TG2019PTC134821",
+    "gstin": "36AABCV4821K1Z5",
+    "pan": "AABCV4821K",
+    "msme_udyam_id": "UDYAM-TS-02-0048192",
+    "incorporation_date": "14/08/2019",
+    "corporate_email": "procurement@vayucloud.in",
+    "phone": "+91-40-4821-9300",
+    "website": "https://www.vayucloud.in",
+    "registered_address": "Plot No. 42, Mindspace IT Park, Phase II, HITEC City, Madhapur, Hyderabad, Telangana - 500081, India",
+    "address": {
+      "line1": "Plot No. 42, Mindspace IT Park, Phase II",
+      "line2": "HITEC City, Madhapur",
+      "city": "Hyderabad",
+      "state": "Telangana",
+      "pin_code": "500081",
+      "country": "India"
+    },
+    "authorized_signatory": {
+      "name": "Vikramaditya Rao Deshmukh",
+      "designation": "Director & Head of Enterprise Delivery",
+      "din": "08492715",
+      "email": "vikram.deshmukh@vayucloud.in"
+    },
+    "bank_details": {
+      "bank_name": "HDFC Bank Ltd.",
+      "branch": "HITEC City, Madhapur, Hyderabad",
+      "account_holder_name": "VayuCloud Technologies Pvt. Ltd.",
+      "account_number": "50200048192734",
+      "account_type": "Current Account",
+      "ifsc_code": "HDFC0000512"
+    },
+    "financials": {
+      "fy25_turnover_inr": 486000000,
+      "fy25_turnover_display": "INR 48,60,00,000 (48.60 Cr)",
+      "sac_code": "998314",
+      "default_payment_terms": "net30",
+      "default_payment_terms_label": "Net 30"
+    },
+    "compliance": {
+      "iso_27001_cert_id": "ISO27001-IN-2024-88412",
+      "iso_27001_valid_until": "19/11/2027",
+      "iso_27001_issuer": "BSI Assurance UK Ltd.",
+      "soc2_status": "SOC 2 Type II Certified (Unqualified, 01/04/2025 - 31/03/2026)"
+    }
+  },
+  "cold_start_subset": {
+    "legal_name": "VayuCloud Technologies Pvt. Ltd.",
+    "corporate_email": "procurement@vayucloud.in",
+    "phone": "+91-40-4821-9300"
+  },
+  "human_answers_for_demo": {
+    "po_number": "PO-2026-1042",
+    "trade_name": "VayuCloud",
+    "entity_type": "Private Limited Company",
+    "account_type": "company",
+    "cin": "U72900TG2019PTC134821",
+    "gstin": "36AABCV4821K1Z5",
+    "pan": "AABCV4821K",
+    "msme_udyam_id": "UDYAM-TS-02-0048192",
+    "incorporation_date": "14/08/2019",
+    "website": "https://www.vayucloud.in",
+    "registered_address": "Plot No. 42, Mindspace IT Park, Phase II, HITEC City, Madhapur, Hyderabad, Telangana - 500081, India",
+    "city": "Hyderabad",
+    "state": "Telangana",
+    "pin_code": "500081",
+    "country": "India",
+    "authorized_signatory_name": "Vikramaditya Rao Deshmukh",
+    "authorized_signatory_designation": "Director & Head of Enterprise Delivery",
+    "authorized_signatory_din": "08492715",
+    "bank_name": "HDFC Bank Ltd.",
+    "bank_branch": "HITEC City, Madhapur, Hyderabad",
+    "bank_account_number": "50200048192734",
+    "ifsc_code": "HDFC0000512",
+    "fy25_turnover_inr": "486000000",
+    "fy25_turnover_display": "INR 48,60,00,000",
+    "iso_27001_cert_id": "ISO27001-IN-2024-88412",
+    "soc2_status": "SOC 2 Type II Certified (Unqualified, 01/04/2025 - 31/03/2026)",
+    "payment_terms": "net30",
+    "sac_code": "998314",
+    "supplier_agreement": true
+  },
+  "workflow_preferences": {
+    "profile_name": "Ops-Admin",
+    "date_format": "DD/MM/YYYY",
+    "receipt_folder": "data/receipts",
+    "currency": "INR",
+    "auto_upload_pdfs": true
+  },
+  "documents": {
+    "gst_certificate": "data/pdfs/GST_Registration_VayuCloud.pdf",
+    "iso_27001_certificate": "data/pdfs/ISO_27001_Certificate_VayuCloud.pdf",
+    "cancelled_cheque": "data/pdfs/Cancelled_Cheque_VayuCloud.pdf"
+  }
+}

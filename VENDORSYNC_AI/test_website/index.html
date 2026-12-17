@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VendorSync AI · Supplier testing</title>
+<link rel="stylesheet" href="/style.css"><script type="module" src="/app.mjs"></script>
+</head>
+<body>
+<header><div class="wrap top"><a class="brand" href="/"><svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="13" fill="#5549e9"/><path fill="white" d="M10 16H22L32 39 44 16H55L37 50H26Z"/><path fill="#34d399" d="M39 16L32 30 25 16Z"/></svg>VendorSync AI</a>
+<span class="environment">Test environment</span><span id="health">Connecting</span></div>
+<nav class="wrap"><a href="/kyc">Supplier KYC</a><a href="/procurement">Procurement</a><a href="/inspector">Live inspector</a></nav></header>
+<main class="wrap"><div class="eyebrow" id="section"></div><h1></h1><p id="subtitle"></p>
+<div class="layout">
+<section id="content"></section>
+<aside><div class="box"><div class="eyebrow">Active supplier</div><h2 id="supplier">Loading dossier…</h2><p id="source"></p>
+<div class="stats"><span><strong id="known">—</strong>Known facts</span><span><strong id="sent">—</strong>Accepted</span></div>
+<a href="/inspector" id="view">Inspect submissions →</a></div><div id="details" class="box"></div></aside>
+</div></main>
+</body></html>

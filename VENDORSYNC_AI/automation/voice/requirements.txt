@@ -1,0 +1,5 @@
+-r ../requirements.txt
+kokoro>=0.9.4
+faster-whisper>=1.1.0
+sounddevice>=0.5.0
+numpy>=1.26.0

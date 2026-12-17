@@ -1,0 +1,16 @@
+<Window x:Class="KYNOVELT.Desktop.VoiceModeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:KYNOVELT.Desktop"
+        Title="VendorSync AI Voice" Icon="Assets/VendorSync.ico"
+        Width="280" MinHeight="100" SizeToContent="Height" WindowStartupLocation="CenterScreen"
+        WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowActivated="False" ShowInTaskbar="False"
+        FontFamily="Segoe UI Variable Text, Segoe UI" Foreground="#EBF5FF"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Window.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding InterruptVoiceCommand}" />
+        <KeyBinding Key="F12" Modifiers="Control+Shift" Command="{Binding Emergency}" />
+    </Window.InputBindings>
+    <local:VoiceModePanel x:Name="VoicePanel" />
+</Window>

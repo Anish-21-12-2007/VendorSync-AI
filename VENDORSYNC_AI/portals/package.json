@@ -1,0 +1,14 @@
+{
+  "name": "vendorsync-portals",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Lightweight mock B2B supplier onboarding portals for VendorSync AI",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

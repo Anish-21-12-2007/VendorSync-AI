@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Version>3.0.1</Version>
+    <AssemblyVersion>3.0.1.0</AssemblyVersion>
+    <FileVersion>3.0.1.0</FileVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <Product>KYNOVELT</Product>
+  </PropertyGroup>
+</Project>

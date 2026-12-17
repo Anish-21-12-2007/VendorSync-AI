@@ -1,0 +1,136 @@
+<UserControl x:Class="KYNOVELT.Desktop.Controls.AiCoreOrbControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False" Focusable="False" UseLayoutRounding="False" SnapsToDevicePixels="False">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="OrbTint" Color="#58DFFF" />
+        <LinearGradientBrush x:Key="Plasma" StartPoint="0,.15" EndPoint="1,.8">
+            <GradientStop Color="#7D87FF" Offset="0"/>
+            <GradientStop Color="#55FBFF" Offset=".19"/>
+            <GradientStop Color="#C9FAFF" Offset=".29"/>
+            <GradientStop Color="#50C4FF" Offset=".41"/>
+            <GradientStop Color="#827CFF" Offset=".55"/>
+            <GradientStop Color="#D6B1FF" Offset=".68"/>
+            <GradientStop Color="#63B6FF" Offset=".82"/>
+            <GradientStop Color="#64F4FC" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="OrbitLine" StartPoint=".07,.35" EndPoint=".94,.85">
+            <GradientStop Color="#C455DBFF" Offset="0"/>
+            <GradientStop Color="#4485E7FF" Offset=".27"/>
+            <GradientStop Color="#22629AC9" Offset=".49"/>
+            <GradientStop Color="#AB59CAFF" Offset=".81"/>
+            <GradientStop Color="#62A396FF" Offset="1"/>
+        </LinearGradientBrush>
+        <RadialGradientBrush x:Key="Node">
+            <GradientStop Color="#FFFFFFFF" Offset="0"/>
+            <GradientStop Color="#FFBBFBFF" Offset=".15"/>
+            <GradientStop Color="#FF56ECFF" Offset=".19"/>
+            <GradientStop Color="#4E46D7FF" Offset=".23"/>
+            <GradientStop Color="#001591FF" Offset="1"/>
+        </RadialGradientBrush>
+    </UserControl.Resources>
+    <Viewbox Stretch="Uniform">
+        <!-- Leave room for the flare radius when a node rotates past the top or bottom. -->
+        <Grid x:Name="CoreLayers" Width="580" Height="420">
+            <Ellipse x:Name="Halo">
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop Color="#512666AF" Offset=".13"/>
+                        <GradientStop x:Name="HaloColor" Color="#4258DFFF" Offset=".53"/>
+                        <GradientStop Color="#121C72ED" Offset=".82"/>
+                        <GradientStop Color="#001C72ED" Offset="1"/>
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+
+            <Canvas x:Name="OrbitalPlane" Width="560" Height="400">
+                <Ellipse Canvas.Left="13" Canvas.Top="132" Width="534" Height="136" Stroke="{StaticResource OrbitLine}" StrokeThickness="1.4"/>
+                <Ellipse Canvas.Left="36" Canvas.Top="124" Width="488" Height="152" Stroke="{StaticResource OrbitLine}" StrokeThickness="1"/>
+                <Ellipse Canvas.Left="43" Canvas.Top="127" Width="474" Height="146" Stroke="#7DCDF2FF" StrokeThickness="4" StrokeDashArray=".22 .96" />
+                <Ellipse Canvas.Left="59" Canvas.Top="142" Width="442" Height="116" Stroke="#405BB4F9" StrokeThickness="1"/>
+                <Path Data="M109,40 A230,230 0 0 0 109,360 M451,40 A230,230 0 0 1 451,360" Stroke="{StaticResource OrbitLine}" StrokeThickness="1.5"/>
+                <Path Data="M75,104 A230,230 0 0 0 75,296 M485,104 A230,230 0 0 1 485,296" Stroke="#606DBFEE" StrokeThickness="1.2"/>
+                <Ellipse Canvas.Left="92" Canvas.Top="23" Width="34" Height="34" Fill="{StaticResource Node}"/>
+                <Ellipse Canvas.Left="434" Canvas.Top="343" Width="34" Height="34" Fill="{StaticResource Node}"/>
+                <Ellipse Canvas.Left="99" Canvas.Top="350" Width="20" Height="20" Fill="{StaticResource Node}"/>
+                <Ellipse Canvas.Left="441" Canvas.Top="30" Width="20" Height="20" Fill="{StaticResource Node}"/>
+                <Ellipse Canvas.Left="1" Canvas.Top="188" Width="24" Height="24" Fill="{StaticResource Node}"/>
+                <Ellipse Canvas.Left="535" Canvas.Top="188" Width="24" Height="24" Fill="{StaticResource Node}"/>
+            </Canvas>
+            <Grid Width="400" Height="400">
+                <Ellipse Width="396" Height="254" HorizontalAlignment="Center" Stroke="{StaticResource OrbitLine}" StrokeThickness="1.5"
+                         RenderTransformOrigin=".5,.5">
+                    <Ellipse.RenderTransform><RotateTransform Angle="45" /></Ellipse.RenderTransform>
+                </Ellipse>
+                <Ellipse Width="396" Height="254" HorizontalAlignment="Center" Stroke="{StaticResource OrbitLine}" StrokeThickness="1.5"
+                         RenderTransformOrigin=".5,.5">
+                    <Ellipse.RenderTransform><RotateTransform Angle="-45" /></Ellipse.RenderTransform>
+                </Ellipse>
+                <Path Data="M200,7 V393 M7,200 H393 M45,45 L355,355 M45,355 L355,45" Stroke="#4B7DBBED" StrokeThickness="1" StrokeDashArray="4 5" />
+                <Grid RenderTransformOrigin=".5,.5" CacheMode="BitmapCache">
+                    <Grid.RenderTransform><RotateTransform x:Name="OuterRotation"/></Grid.RenderTransform>
+                    <Ellipse Margin="12" Stroke="{DynamicResource OrbTint}" StrokeThickness="1.1" Opacity=".36"/>
+                    <Ellipse Margin="12" Stroke="{StaticResource OrbitLine}" StrokeThickness="2.2" StrokeDashArray="45 62 59 54 19 24"/>
+                    <Ellipse Margin="18" Stroke="#7F80C5F3" StrokeThickness="4.5" StrokeDashArray=".23 1.29"/>
+                    <Ellipse Margin="28" Stroke="{StaticResource OrbitLine}" StrokeThickness=".95" />
+                    <Canvas>
+                        <Ellipse Canvas.Left="46" Canvas.Top="46" Width="42" Height="42" Fill="{StaticResource Node}"/>
+                        <Ellipse Canvas.Left="312" Canvas.Top="312" Width="42" Height="42" Fill="{StaticResource Node}"/>
+                        <Ellipse Canvas.Left="342" Canvas.Top="90" Width="30" Height="30" Fill="{StaticResource Node}"/>
+                        <Ellipse Canvas.Left="28" Canvas.Top="280" Width="30" Height="30" Fill="{StaticResource Node}"/>
+                    </Canvas>
+                </Grid>
+
+                <!-- A shaded shell behind the two counter-rotating bundles of light. -->
+                <Ellipse Margin="37">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="#D30B1A38" Offset="0"/>
+                            <GradientStop Color="#D4142F4B" Offset=".38"/>
+                            <GradientStop Color="#CD224D92" Offset=".63"/>
+                            <GradientStop x:Name="CoreColor" Color="#B358DFFF" Offset=".753"/>
+                            <GradientStop Color="#4C469AFF" Offset=".83"/>
+                            <GradientStop Color="#00469AFF" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+                <Grid x:Name="ReactiveField" RenderTransformOrigin=".5,.5">
+                    <Grid.RenderTransform><ScaleTransform x:Name="ReactiveScale"/></Grid.RenderTransform>
+                    <Ellipse Margin="69" Stroke="{StaticResource Plasma}" StrokeThickness="1" Opacity=".64"/>
+                    <Ellipse Margin="73" Stroke="{StaticResource Plasma}" StrokeThickness="1" Opacity=".33"/>
+                    <Grid RenderTransformOrigin=".5,.5" CacheMode="BitmapCache">
+                        <Grid.RenderTransform><RotateTransform x:Name="InnerRotation"/></Grid.RenderTransform>
+                        <Path x:Name="FarRibbons" Stroke="{StaticResource Plasma}" StrokeThickness="1.1" Opacity=".47"/>
+                        <Path x:Name="FarTrace" Stroke="{StaticResource Plasma}" StrokeThickness="2.2" Opacity=".76"/>
+                        <Path x:Name="Ticks" Stroke="{StaticResource OrbitLine}" StrokeThickness="1.85" StrokeEndLineCap="Round" StrokeStartLineCap="Round"/>
+                    </Grid>
+                    <Grid RenderTransformOrigin=".5,.5" CacheMode="BitmapCache">
+                        <Grid.RenderTransform><RotateTransform x:Name="FlowRotation"/></Grid.RenderTransform>
+                        <Path x:Name="NearRibbons" Stroke="{StaticResource Plasma}" StrokeThickness=".9" Opacity=".65"/>
+                        <Path Data="{Binding Data,ElementName=NearTrace}" Stroke="{DynamicResource OrbTint}" StrokeThickness="17" Opacity=".09"/>
+                        <Path Data="{Binding Data,ElementName=NearTrace}" Stroke="{StaticResource Plasma}" StrokeThickness="8" Opacity=".23"/>
+                        <Path x:Name="NearTrace" Stroke="{StaticResource Plasma}" StrokeThickness="3.1"/>
+                        <Path Data="{Binding Data,ElementName=NearTrace}" Stroke="#DEFFFFFF" StrokeThickness="1.1"/>
+                    </Grid>
+                </Grid>
+                <Ellipse Margin="111" Stroke="{DynamicResource OrbTint}" StrokeThickness="1.1" Opacity=".6" />
+                <Ellipse Margin="116" Stroke="#94BCE2FF" StrokeThickness="5.5" StrokeDashArray=".24 .89"/>
+                <Ellipse Margin="130" Stroke="{StaticResource Plasma}" StrokeThickness="2.3" Opacity=".6" StrokeDashArray="17 5 45 10"/>
+                <Ellipse Margin="141" Stroke="#6874CFFF" StrokeThickness="1">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush GradientOrigin=".34,.28">
+                            <GradientStop Color="#B3448DB6" Offset="0"/>
+                            <GradientStop Color="#D3133957" Offset=".6"/>
+                            <GradientStop Color="#E00A203A" Offset="1"/>
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+                <Ellipse Margin="154" Stroke="{DynamicResource OrbTint}" StrokeThickness="1.4" Opacity=".7"/>
+                <Path Data="M200,96 V126 M200,274 V304 M96,200 H126 M274,200 H304" Stroke="#907BCDF1" StrokeThickness="1.45"/>
+                <Ellipse Margin="165" Fill="{StaticResource Node}"/>
+                <Path Data="M28,200 A172,52 0 0 0 372,200" Stroke="{StaticResource OrbitLine}" StrokeThickness="1.6"/>
+                <Ellipse x:Name="SpeechCorona" Margin="39" Stroke="{DynamicResource OrbTint}" StrokeThickness="3.3" Opacity="0"/>
+            </Grid>
+        </Grid>
+    </Viewbox>
+</UserControl>
