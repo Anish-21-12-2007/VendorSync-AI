@@ -20,6 +20,7 @@ from test_stack import stack
 @pytest.fixture()
 def api(tmp_path, monkeypatch):
     monkeypatch.setenv("VENDORSYNC_MANAGED", "1")
+    monkeypatch.setenv("VENDORSYNC_DEMO_FIXTURES", "1")
     monkeypatch.setenv("VENDORSYNC_DATA", str(tmp_path))
     monkeypatch.setenv("HINDSIGHT_API_KEY", "")
     monkeypatch.delenv("VENDORSYNC_TOKEN", raising=False)
@@ -45,6 +46,18 @@ def api(tmp_path, monkeypatch):
         finally:
             runner.run(client.aclose())
             runner.run(main.state.memory.close())
+
+
+def test_clean_workspace_never_inherits_fixture_data(api, monkeypatch):
+    from main import state
+    from hindsight_memory import HindsightMemoryManager
+    from dataclasses import replace
+    monkeypatch.delenv("VENDORSYNC_DEMO_FIXTURES", raising=False)
+    path = state.settings.local_memory_mirror_path.with_name("empty.json")
+    clean = HindsightMemoryManager(replace(state.settings, local_memory_mirror_path=path))
+    assert clean.get_company_facts() == {}
+    assert not clean.get_portal_rules()
+    assert not clean._store["workflow_pref"]
 
 
 def test_three_layers():
@@ -234,3 +247,21 @@ def test_retry_on_temporary_cloud_loss(api, monkeypatch):
     asyncio.run(memory.ensure_initialized())
     assert memory.hindsight_mode == "live_cloud"
     assert client.aretain_batch.await_count == 1
+
+
+def test_private_receipt_and_api_defaults(monkeypatch):
+    import config
+    import receipts
+    import mapper
+    packet = receipts.public_packet(dict(portal_name="kyc", vendor_code="VND-1",
+        submitted_fields={"name": "Alex Example", "email": "test@example.test"},
+        url="https://example.test/private", attachments={"certificate": "Alex Example.pdf"}))
+    assert "Alex" not in str(packet) and "example.test" not in str(packet)
+    assert mapper.resolve_canonical_key(field_label="Registered Business Name") == "legal_name"
+    assert mapper.resolve_canonical_key(field_label="Official Email Address") == "corporate_email"
+    monkeypatch.setenv("LLM_PROVIDER", "chatgpt_login")
+    monkeypatch.setenv("GEMINI_API_KEY", "fixture")
+    assert config.get_settings().chatgpt_model == "gemini-2.5-flash"
+    monkeypatch.delenv("GEMINI_API_KEY")
+    monkeypatch.setenv("XAI_API_KEY", "fixture")
+    assert config.get_settings().chatgpt_model == "grok-3-mini"

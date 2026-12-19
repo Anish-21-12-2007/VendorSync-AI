@@ -244,7 +244,7 @@ def _voice_answer_callback(voice_io: Any) -> HumanCallback:
             transcript = str(transcript).strip()
             if not transcript:
                 raise RuntimeError("No speech was transcribed")
-            console.print(f"[cyan]Heard:[/cyan] {transcript}")
+            console.print("[cyan]Voice answer received[/cyan]")
             return transcript
         except Exception as exc:
             console.print(f"[yellow]Voice input unavailable ({exc}); switching to keyboard.[/yellow]")
@@ -549,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
         console.print("\n[yellow]Stopped by user[/yellow]")
         return 130
     except Exception as exc:
-        console.print(f"[red]Automation failed: {exc}[/red]")
+        console.print(f"[red]Automation failed: {type(exc).__name__}[/red]")
         return 1
 
 

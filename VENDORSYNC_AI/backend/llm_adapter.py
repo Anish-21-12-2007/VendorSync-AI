@@ -42,9 +42,27 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
+def _strip_thinking(raw_text: str) -> str:
+    text = re.sub(r"(?is)<think>.*?</think>", "", raw_text or "")
+    text = re.sub(r"(?is)<think>.*$", "", text)
+    return text.strip()
+
+
+def _normalize_ollama_url(raw: str | None) -> str:
+    candidate = (raw or "").strip().rstrip("/")
+    if not candidate:
+        return "http://localhost:11434/v1"
+    parsed = urllib.parse.urlparse(candidate)
+    if parsed.scheme not in {"http", "https"} or (parsed.hostname or "").lower() not in {"localhost", "127.0.0.1", "::1"}:
+        return "http://localhost:11434/v1"
+    if not parsed.path.strip("/"):
+        return f"{candidate}/v1"
+    return candidate
+
+
 def _extract_json_object(raw_text: str) -> dict[str, Any]:
-    """Strictly parse a JSON object from raw model text, stripping markdown fences if present."""
-    text = (raw_text or "").strip()
+    """Strictly parse a JSON object from raw model text, stripping thinking blocks and markdown fences if present."""
+    text = _strip_thinking(raw_text)
     if not text:
         raise ValueError("Empty LLM response")
     if text.startswith("```"):
@@ -116,10 +134,19 @@ class ChatGptSession:
 class ChatGptLoginAdapter:
     """Calls ChatGPT via authenticated OAuth session or falls back cleanly to deterministic rules."""
 
-    def __init__(self, session_file: Path, model: str = "gpt-5.4-mini", provider: str = "chatgpt_login") -> None:
+    def __init__(
+        self,
+        session_file: Path,
+        model: str = "gpt-5.4-mini",
+        provider: str = "chatgpt_login",
+        ollama_base_url: str | None = None,
+        ollama_model: str | None = None,
+    ) -> None:
         self.session_file = session_file
         self.model = model
         self.provider = provider
+        self.ollama_base_url = _normalize_ollama_url(ollama_base_url or os.getenv("OLLAMA_BASE_URL"))
+        self.ollama_model = (ollama_model or os.getenv("OLLAMA_MODEL") or "qwen3:8b").strip() or "qwen3:8b"
         self._lock = threading.Lock()
         self._session: ChatGptSession | None = self._load_session()
 
@@ -131,13 +158,37 @@ class ChatGptLoginAdapter:
         self._session = session
 
     def _provider_key(self):
+        if self.provider == "grok":
+            return os.getenv("GROK_API_KEY") or os.getenv("XAI_API_KEY", "")
         name = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}.get(self.provider)
         return os.getenv(name, "") if name else ""
+
+    async def _ollama(self, instructions: str, prompt: str, model: str | None = None) -> tuple[dict[str, Any] | None, str]:
+        target_model = (model or self.ollama_model or "qwen3:8b").strip()
+        if not re.fullmatch(r"[A-Za-z0-9._:-]+", target_model):
+            return None, "local_rule_fallback"
+        url = f"{self.ollama_base_url.rstrip('/')}/chat/completions"
+        headers = {"Authorization": "Bearer ollama"}
+        body = {
+            "model": target_model,
+            "messages": [
+                {"role": "system", "content": instructions},
+                {"role": "user", "content": prompt},
+            ],
+            "reasoning_effort": "none",
+        }
+        try:
+            async with httpx.AsyncClient(timeout=15, trust_env=False) as client:
+                data = (await client.post(url, headers=headers, json=body)).raise_for_status().json()
+            text = data["choices"][0]["message"]["content"]
+            return _extract_json_object(text), "ollama"
+        except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
+            return None, "local_rule_fallback"
 
     async def _byok(self, instructions, prompt):
         key = self._provider_key()
         model = self.model
-        if not key or not re.fullmatch(r"[A-Za-z0-9._-]+", model):
+        if not key or not re.fullmatch(r"[A-Za-z0-9._:-]+", model):
             return None, "local_rule_fallback"
         messages = [{"role": "user", "content": prompt}]
         if self.provider == "anthropic":
@@ -149,7 +200,7 @@ class ChatGptLoginAdapter:
             headers = {"x-goog-api-key": key}
             body = {"contents": [{"parts": [{"text": instructions + "\n" + prompt}]}]}
         else:
-            url = "https://api.openai.com/v1/chat/completions"
+            url = "https://api.x.ai/v1/chat/completions" if self.provider == "grok" else "https://api.openai.com/v1/chat/completions"
             headers = {"Authorization": "Bearer " + key}
             body = dict(model=model, messages=[{"role": "system", "content": instructions}, *messages])
         try:
@@ -162,12 +213,20 @@ class ChatGptLoginAdapter:
             else:
                 text = data["choices"][0]["message"]["content"]
             return _extract_json_object(text), self.provider
+        except httpx.HTTPStatusError as exc:
+            if exc.response.status_code == 429:
+                return await self._ollama(instructions, prompt)
+            return None, "local_rule_fallback"
         except (httpx.HTTPError, KeyError, IndexError, TypeError, ValueError):
             return None, "local_rule_fallback"
 
     @property
     def is_session_active(self) -> bool:
-        return bool(self._provider_key()) or self.provider == "chatgpt_login" and self._session is not None and self._session.is_usable
+        return (
+            self.provider == "ollama"
+            or bool(self._provider_key())
+            or self.provider == "chatgpt_login" and self._session is not None and self._session.is_usable
+        )
 
     def status_summary(self) -> dict[str, Any]:
         return {
@@ -335,6 +394,9 @@ class ChatGptLoginAdapter:
         Returns `(parsed_dict, mode_label)`. When no active ChatGPT login session exists
         or remote inference fails after retries, returns `(None, "local_rule_fallback")`.
         """
+        if self.provider == "ollama":
+            target_model = self.ollama_model if not self.model or self.model == "gpt-5.4-mini" else self.model
+            return await self._ollama(instructions, prompt, model=target_model)
         if self.provider != "chatgpt_login":
             return await self._byok(instructions, prompt)
         try:
@@ -366,6 +428,16 @@ class ChatGptLoginAdapter:
                 text = await self._stream_responses_text(headers, payload)
                 parsed = _extract_json_object(text)
                 return parsed, "chatgpt_login"
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code == 429:
+                    logger.warning("[LLM] ChatGPT returned HTTP 429; falling back to local Ollama.")
+                    return await self._ollama(instructions, prompt)
+                last_err = exc
+                logger.warning("[LLM] ChatGPT Responses attempt %d failed: %s", attempt + 1, exc)
+                if attempt < retries:
+                    payload["instructions"] = (
+                        instructions + "\nCRITICAL: Output ONLY a single valid JSON object with no markdown."
+                    )
             except Exception as exc:
                 last_err = exc
                 logger.warning("[LLM] ChatGPT Responses attempt %d failed: %s", attempt + 1, exc)

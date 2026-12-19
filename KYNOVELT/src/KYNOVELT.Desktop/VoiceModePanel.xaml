@@ -111,19 +111,32 @@
                 </Button>
             </Grid>
 
-            <Border Background="#F40A1523" BorderBrush="#36526C" BorderThickness="1" CornerRadius="12"
-                    Margin="4,0,4,2" Padding="10,3" MaxWidth="264">
-                <Border.Style><Style TargetType="Border">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding ShowFloatingVoiceCaption}" Value="True">
-                            <Setter Property="Visibility" Value="Visible" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style></Border.Style>
-                <TextBlock Text="{Binding FloatingVoiceCaption}" FontSize="11.5" Foreground="#DBF3FF" TextAlignment="Center" TextTrimming="CharacterEllipsis"
-                           ToolTip="{Binding FloatingVoiceCaption}" AutomationProperties.LiveSetting="Polite"
-                           AutomationProperties.Name="Live voice caption" />
+            <Border Background="#F40A1523" CornerRadius="9" Margin="4,0,4,1" Padding="8,2" Width="260" Height="24">
+                <Grid>
+                    <Grid.RowDefinitions><RowDefinition Height="16"/><RowDefinition Height="4"/></Grid.RowDefinitions>
+                    <DockPanel>
+                        <TextBlock x:Name="LivePhase" Text="{Binding VoicePhase}" FontWeight="SemiBold" Foreground="#75DEFF" FontSize="11" Margin="0,0,7,0" AutomationProperties.LiveSetting="Polite"/>
+                        <Grid>
+                            <TextBlock Text="{Binding ActiveMicrophone}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ActiveMicrophone}" Foreground="#EFF7FF" FontSize="11">
+                                <TextBlock.Style><Style TargetType="TextBlock">
+                                    <Style.Triggers><DataTrigger Binding="{Binding ShowFloatingVoiceCaption}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger></Style.Triggers>
+                                </Style></TextBlock.Style>
+                            </TextBlock>
+                            <TextBlock Text="{Binding FloatingVoiceCaption}" Foreground="#DBF3FF" FontSize="11" TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding FloatingVoiceCaption}" AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="Live voice caption">
+                                <TextBlock.Style><Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers><DataTrigger Binding="{Binding ShowFloatingVoiceCaption}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger></Style.Triggers>
+                                </Style></TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </DockPanel>
+                    <ProgressBar Grid.Row="1" x:Name="InputGauge" Minimum="0" Maximum="1" Value="{Binding InputMeter, Mode=OneWay}" Height="4" Foreground="#6BE8CD" Background="#25455D" AutomationProperties.Name="Live microphone input level"/>
+                </Grid>
             </Border>
         </StackPanel>
 
@@ -150,7 +163,10 @@
                                 <Path Data="M1,10 V14 M5,6 V18 M9,1 V23 M13,5 V19 M17,8 V16 M21,10 V14"
                                       Stroke="#76DFFF" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                       VerticalAlignment="Center" Margin="0,0,12,0"/>
-                                <TextBlock Text="Voice Core" VerticalAlignment="Center" FontSize="16" FontWeight="SemiBold"/>
+                                <StackPanel Width="235">
+                                    <TextBlock Text="{Binding ActiveMicrophone}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ActiveMicrophone}" Foreground="#EFF7FF"/>
+                                    <ProgressBar Maximum="1" Height="5" Value="{Binding InputMeter,Mode=OneWay}" Margin="0,4,0,0" Foreground="#6BE8CD"/>
+                                </StackPanel>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xEA18;" Foreground="#94B5D2" FontSize="12"/>
@@ -176,7 +192,7 @@
                             <TextBlock x:Name="VoiceStatus" FontWeight="SemiBold" FontSize="13" AutomationProperties.LiveSetting="Polite">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
-                                        <Setter Property="Text" Value="{Binding VoiceStateLabel}"/>
+                                        <Setter Property="Text" Value="{Binding VoicePhase}"/>
                                         <Setter Property="Foreground" Value="#87E9FF"/>
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding FloatingVoiceState}" Value="listening">

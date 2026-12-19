@@ -29,16 +29,19 @@ public partial class WorkspaceTests
         Assert.False(CalculatorWindows.MatchesExpression("Expression is 4 + 1 =", "2+3="));
     }
 
-    private sealed class WindowsCalculatorFactAttribute : FactAttribute
+    [Theory]
+    [InlineData(2, "add", 3, "2+3=", "2 + 3 =")]
+    [InlineData(2, "subtract", 5, "2-5=", "2 - 5 =")]
+    [InlineData(84, "divide", 7, "84/7=", "84 / 7 =")]
+    public void CalculatorValidatesTypedRequestAndExactReadback(int left, string operation, int right, string expression, string shown)
     {
-        public WindowsCalculatorFactAttribute()
-        {
-            if (Environment.GetEnvironmentVariable("KYNOVELT_TEST_CALCULATOR") != "1")
-                Skip = "Requires opt-in and one dedicated synthetic Windows Calculator in English Standard mode.";
-        }
+        Assert.Equal((left, operation, right), CalculatorTool.Parse(System.Text.Json.JsonSerializer.Serialize(new { left, operation, right })));
+        Assert.True(CalculatorWindows.MatchesExpression("Expression is " + shown, expression));
+        Assert.False(CalculatorWindows.MatchesExpression("Expression is 1 + 1 =", expression));
     }
 
-    [WindowsCalculatorFact]
+#if WINDOWS_CALCULATOR_BENCHMARK
+    [Fact]
     public Task CalculatorUsesTheAuthorizedWindowsControlAndReadsItsResult() => OnDesktop(async () =>
     {
         var worker = new GraphicalWorker();
@@ -88,6 +91,7 @@ public partial class WorkspaceTests
         }
     });
 
+#endif
     private static AgentReply CalculatorProposal(AgentRequest request)
     {
         Assert.Equal(CalculatorTool.Definition, Assert.Single(request.Tools));

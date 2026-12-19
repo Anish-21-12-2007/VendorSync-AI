@@ -38,7 +38,7 @@ public partial class SettingsView : UserControl
                 vm.Form.PropertyChanged += ClearKey;
             KeyInput.Clear();
         };
-        IsVisibleChanged += (_, _) => { if (!IsVisible) KeyInput.Clear(); };
+        IsVisibleChanged += (_, _) => { if (!IsVisible) { KeyInput.Clear(); QuickKeyInput.Clear(); } };
     }
     private WorkspaceViewModel Vm => (WorkspaceViewModel)DataContext;
 
@@ -85,8 +85,49 @@ public partial class SettingsView : UserControl
     }
     private void Apply(object sender, RoutedEventArgs e)
     {
-        try { Vm.Configure(KeyInput.Password); }
+        try
+        {
+            if (Vm.Form.Kind is ProviderKind.Gemini or ProviderKind.Grok or ProviderKind.Ollama && string.IsNullOrWhiteSpace(Vm.Form.Model))
+                Vm.Form.Model = ProviderPreset.DesktopDefaultModel(Vm.Form.Kind);
+            string key = Vm.Form.Kind == ProviderKind.Ollama && string.IsNullOrWhiteSpace(KeyInput.Password)
+                ? ProviderPreset.OllamaPlaceholderKey
+                : KeyInput.Password;
+            Vm.Configure(key);
+        }
         finally { KeyInput.Clear(); }
+    }
+
+    private void QuickProviderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (QuickKeyInput == null || QuickRememberKey == null) return;
+        var tag = (QuickProviderKind.SelectedItem as ComboBoxItem)?.Tag as string;
+        bool needsKey = tag != "Ollama";
+        QuickKeyInput.IsEnabled = needsKey;
+        QuickRememberKey.IsEnabled = needsKey;
+        if (!needsKey)
+        {
+            QuickKeyInput.Clear();
+            QuickRememberKey.IsChecked = false;
+        }
+    }
+
+    private void ApplyQuickKey(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var tag = (QuickProviderKind.SelectedItem as ComboBoxItem)?.Tag as string;
+            var kind = tag switch
+            {
+                "Grok" => ProviderKind.Grok,
+                "Ollama" => ProviderKind.Ollama,
+                _ => ProviderKind.Gemini
+            };
+            string key = kind == ProviderKind.Ollama && string.IsNullOrWhiteSpace(QuickKeyInput.Password)
+                ? ProviderPreset.OllamaPlaceholderKey
+                : QuickKeyInput.Password;
+            Vm.ConfigureZeroConfig(kind, key, QuickRememberKey.IsChecked == true);
+        }
+        finally { QuickKeyInput.Clear(); }
     }
     private void NewProfile(object sender, RoutedEventArgs e) { KeyInput.Clear(); Vm.NewProfile(); }
     private void Edit(object sender, RoutedEventArgs e) { KeyInput.Clear(); Vm.EditActive(); }

@@ -249,7 +249,7 @@
                                                             Margin="0,0,6,0" ToolTip="Copy message text" />
                                                     <TextBlock Text="{Binding Time}" FontSize="11" Foreground="{DynamicResource MutedSubtle}" VerticalAlignment="Center" />
                                                 </StackPanel>
-                                                <TextBlock Text="VendorSync AI" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                                                <TextBlock Text="KYNOVELT" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
                                             </DockPanel>
                                             <ItemsControl ItemsSource="{Binding ReplyParts}">
                                                 <ItemsControl.ItemTemplate>
@@ -348,7 +348,7 @@
                         <StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Accent}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                                <TextBlock Text="VendorSync AI" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
+                                <TextBlock Text="KYNOVELT" FontSize="12.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
                             </StackPanel>
                             <TextBox Text="{Binding StreamingReplyText,Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                                      BorderThickness="0" Background="Transparent" Foreground="{DynamicResource Ink}"
@@ -361,7 +361,7 @@
                             Background="{DynamicResource HudElevated}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.5"
                             CornerRadius="12" Padding="16" Margin="0,4,0,10" AutomationProperties.Name="Inline clarification prompt">
                         <StackPanel>
-                            <TextBlock Text="Question from VendorSync AI" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
+                            <TextBlock Text="Question from KYNOVELT" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Accent}"
                                        AutomationProperties.LiveSetting="Polite" />
                             <TextBlock Text="{Binding ClarificationPrompt}" TextWrapping="Wrap" Margin="0,8,0,8" FontSize="13.5"
                                        Typography.StandardLigatures="False" AutomationProperties.Name="Model question" />
@@ -524,7 +524,7 @@
 
                     <DockPanel Margin="0,10,0,0">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Style="{StaticResource CircleButton}" Command="{Binding ToggleVoiceModeCommand}" Margin="0,0,8,0"
+                            <Button x:Name="VoiceEntry" Style="{StaticResource CircleButton}" Command="{Binding ToggleVoiceModeCommand}" Margin="0,0,8,0"
                                     ToolTip="Voice mode" AutomationProperties.Name="Voice mode" Width="38" Height="38">
                                 <Path Data="M0,5 V9 M3,2 V12 M6,0 V14 M9,3 V11 M12,5 V9"
                                       Stroke="{DynamicResource Accent}" StrokeThickness="1.65"

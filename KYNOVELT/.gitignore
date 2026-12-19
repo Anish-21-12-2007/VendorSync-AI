@@ -6,6 +6,8 @@
 *.suo
 .env
 .env.*
+!.env.example
+*api_keys*.json
 
 # User-local state, credentials and generated diagnostics
 workspace.aura
@@ -91,3 +93,14 @@ tokens.json
 *.gguf
 *.safetensors
 *.mp4
+hindsight-mirror.json
+verify/
+VERIFY/
+SKYDIVE/
+token.json
+*.token
+*.tokens
+*.credentials
+*.secret
+*oauth*.json
+*session*.json

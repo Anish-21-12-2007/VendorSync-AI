@@ -8,6 +8,7 @@ Layers:
 
 from __future__ import annotations
 
+import os
 import asyncio
 import time
 import json
@@ -81,6 +82,7 @@ class HindsightMemoryManager:
                 settings.hindsight_api_url,
             )
 
+        self.demo_fixtures = os.environ.get("VENDORSYNC_DEMO_FIXTURES") == "1"
         self._load_or_seed_mirror(cold_start=self.cold_start_mode)
 
     @property
@@ -119,7 +121,7 @@ class HindsightMemoryManager:
 
     @property
     def hints(self):
-        return {} if self._store.get("custom") else self._load_dossier().get("human_answers_for_demo", {})
+        return {} if not self.demo_fixtures or self._store.get("custom") else self._load_dossier().get("human_answers_for_demo", {})
 
     async def promote(self, name, facts, replace):
         if replace:
@@ -145,8 +147,8 @@ class HindsightMemoryManager:
                         + len(self._store.get("portal_rules", []))
                     )
             except Exception as exc:
-                logger.warning("[Hindsight] Corrupt mirror file, re-seeding: %s", exc)
-        return self._seed_mirror_from_dossier(cold_start=cold_start)
+                logger.warning("[Hindsight] Unreadable mirror (%s)", type(exc).__name__)
+        return self._seed_mirror_from_dossier(cold_start=cold_start) if self.demo_fixtures else 0
 
     def _seed_mirror_from_dossier(self, *, cold_start: bool) -> int:
         dossier = self._load_dossier()
@@ -258,6 +260,15 @@ class HindsightMemoryManager:
         result_summary: str,
         source: str | None = None,
     ) -> None:
+        if not (source == "cpp_native_watcher" and re.fullmatch(r"watcher-[a-f0-9]{10}\.(?:pdf|json)", query_or_content)):
+            query_or_content = "[private]"
+        if operation == "REFLECT":
+            result_summary = "Reflection completed"
+        if operation == "RETAIN":
+            outcome = "Hindsight Cloud" if self._cloud_active else "Local Mirror"
+            result_summary = f"{outcome} · " + (result_summary if source == "cpp_native_watcher" else "Memory accepted")
+        if portal_name and not re.fullmatch(r"portal-\d+|kyc|procurement", portal_name):
+            portal_name = "[private]"
         event = MemoryEvent(
             id=f"mem-{uuid.uuid4().hex[:10]}",
             timestamp=_now_iso(),
@@ -303,7 +314,8 @@ class HindsightMemoryManager:
                     bank_id=self.bank_id, name="VendorSync AI Organizational Memory",
                     mission="Maintain supplier facts, workflow preferences and portal validation rules.",
                 )
-                await self._sync_seed_to_cloud()
+                if self.demo_fixtures:
+                    await self._sync_seed_to_cloud()
                 self._bank_initialized = self._cloud_active = True
             except Exception as exc:
                 self._offline(exc)
@@ -326,7 +338,7 @@ class HindsightMemoryManager:
                 items.append(dict(
                     content=f"{label}: {key} is {json.dumps(value)}.",
                     context=layer, document_id=self._document_id(layer, key), update_mode="replace",
-                    tags=[f"layer:{layer}", "company:active", *self._scope()], metadata={"layer": layer, "key": key},
+                    tags=[f"layer:{layer}", "company:active", *self._scope()], metadata={"layer": layer, "key": key, "value": str(value)},
                 ))
         for rule in self._store.get("portal_rules", []):
             items.append(dict(content=rule["rule"], context=LAYER_PORTAL_RULE,
@@ -407,7 +419,7 @@ class HindsightMemoryManager:
                     document_id=self._document_id(LAYER_COMPANY_DATA, canonical_key),
                     update_mode="replace",
                     tags=[f"layer:{LAYER_COMPANY_DATA}", "company:active", *self._scope()],
-                    metadata={"layer": LAYER_COMPANY_DATA, "key": canonical_key, "portal": portal_name},
+                    metadata={"layer": LAYER_COMPANY_DATA, "key": canonical_key, "value": str(value), "portal": portal_name},
                 )
             except Exception as exc:
                 self._offline(exc)
@@ -488,6 +500,25 @@ class HindsightMemoryManager:
             query_or_content=learned_rule,
             result_summary=f"Learned portal validation rule for '{target_field or 'general'}'",
         )
+
+    async def desktop_facts(self, query: str) -> dict[str, str]:
+        """Use structured answers only, respecting demo isolation and local overrides."""
+        if not self._cloud_active or not self._client or self._scope():
+            return {}
+        try:
+            result = await self._client.arecall(bank_id=self.bank_id, query=query,
+                tags=["layer:form_fact", "layer:workflow_pref"], tags_match="any",
+                max_tokens=2048, budget="mid")
+            facts = {}
+            for item in result.results:
+                meta = getattr(item, "metadata", None) or {}
+                key, value = meta.get("key"), meta.get("value")
+                if key and value and meta.get("layer") in ("form_fact", "workflow_pref"):
+                    facts.setdefault(key, value)
+            return facts
+        except Exception as exc:
+            self._offline(exc)
+            return {}
 
     async def recall_layer(
         self,
@@ -654,13 +685,27 @@ class HindsightMemoryManager:
     def get_events(self) -> list[MemoryEvent]:
         return list(self._events)
 
+    def clear_mirror(self) -> None:
+        # Keep the user's original incoming files and their import queue.
+        self._events.clear()
+        self._store.update(company_data={}, workflow_pref={}, portal_rules=[], raw_items=[], custom=False)
+        for item in self.inbox.values():
+            if item.get("status") == "Active":
+                item["status"] = "Ready"
+        self._save_mirror()
+
     async def reset_demo(self, *, cold_start: bool | None = None) -> int:
         """Reset event log and re-seed memory store cleanly for repeatable demos."""
         effective_cold_start = self.cold_start_mode if cold_start is None else cold_start
         self._events.clear()
         incoming = self._store.get("incoming", {})
         inbox = self.inbox
-        count = self._seed_mirror_from_dossier(cold_start=effective_cold_start)
+        if self.demo_fixtures:
+            count = self._seed_mirror_from_dossier(cold_start=effective_cold_start)
+        else:
+            self._store = dict(company_data={}, workflow_pref={}, portal_rules=[], raw_items=[])
+            self._save_mirror()
+            count = 0
         for item in inbox.values():
             if item.get("status") == "Active":
                 item["status"] = "Ready"

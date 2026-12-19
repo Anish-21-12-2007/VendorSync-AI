@@ -37,7 +37,7 @@ def stack(*, live=False):
         token = secrets.token_hex(32)
         env = {k: v for k, v in os.environ.items() if not k.endswith("_API_KEY")}
         env.update(VENDORSYNC_CONFIG=str(config), VENDORSYNC_DATA=folder,
-                   VENDORSYNC_MANAGED="1", VENDORSYNC_HEADLESS="1", PYTHONUTF8="1",
+                   VENDORSYNC_MANAGED="1", VENDORSYNC_DEMO_FIXTURES="1", VENDORSYNC_HEADLESS="1", PYTHONUTF8="1",
                    VENDORSYNC_TOKEN=token, VENDORSYNC_WEB_TOKEN=secrets.token_hex(32), LLM_PROVIDER="local", COLD_START_MODE="true")
 
         env.update(VENDORSYNC_HINDSIGHT_ENV="1" if live else "0", HINDSIGHT_API_URL="https://api.hindsight.ai",

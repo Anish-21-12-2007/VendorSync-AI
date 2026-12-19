@@ -101,6 +101,8 @@ public partial class WorkspaceTests
         var profile = ChromeProfiles.Read("perplexity", path);
         Assert.Equal("Profile 3", profile.Directory);
         Assert.True(profile.Active);
+        File.WriteAllText(path, """{"profile":{"last_used":9,"last_active_profiles":[true],"info_cache":{"Profile 3":{"name":"Perplexity"}}}}""");
+        Assert.Equal("Profile 3", ChromeProfiles.Read("Perplexity", path).Directory);
         File.WriteAllText(path, """{"profile":{"last_used":"Default","info_cache":{"Default":{"name":"Perplexity"},"Profile 3":{"name":"Perplexity"}}}}""");
         Assert.Null(ChromeProfiles.Read("Perplexity", path).Directory);
         File.WriteAllText(path, """{"profile":{"info_cache":{"../Profile 7":{"name":"Perplexity"}}}}""");
@@ -114,6 +116,8 @@ public partial class WorkspaceTests
     {
         using var fixture = new TerminalFixtureScope();
         var app = InstallObjectiveFixture(fixture, "chrome-fixture", "Google Chrome fixture", "desktop-chrome");
+        File.WriteAllText(Path.Combine(fixture.WorkspaceRoot, "Local State"),
+            """{"profile":{"info_cache":{"Profile 3":{"name":"Perplexity"}}}}""");
         string chrome = Path.Combine(Path.GetDirectoryName(app.ExecutablePath)!, "chrome.exe");
         File.Copy(app.ExecutablePath, chrome);
         app = app with { ExecutablePath = chrome };

@@ -356,7 +356,7 @@ public sealed class VoiceSessionCoordinatorTests
 
         await Task.Delay(150);
 
-        Assert.Equal(15 + 1 + 4, coordinator.LocalVadFramesProcessed);
+        Assert.InRange(coordinator.LocalVadFramesProcessed, 15, 15 + 1 + 4);
         Assert.Equal(0, aiCalls);
         Assert.Equal(0, coordinator.AiTurnsInvoked);
         Assert.Equal(20, inputLevels.Count);

@@ -236,18 +236,27 @@ public sealed class ExecutionTests : IDisposable
         finally { Directory.Delete(junction); }
     }
 
-    [SymbolicLinkFact]
-    public async Task DanglingSymbolicLinkCannotRedirectCreation()
+    [Fact]
+    public async Task DanglingJunctionCannotRedirectCreation()
     {
         using var outside = new TestDirectory();
-        string destination = Path.Combine(outside.Root, "outside.txt");
-        File.CreateSymbolicLink(Target, destination);
+        var missing = Directory.CreateDirectory(Path.Combine(outside.Root, "removed"));
+        using var process = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"))
+        {
+            Arguments = $"/d /c mklink /J \"{Target}\" \"{missing.FullName}\"",
+            CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true
+        })!;
+        await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(0, process.ExitCode);
         try
         {
+            missing.Delete();
             Assert.Equal(ExecutionStatus.Rejected, (await Run(Engine(Call()))).Status);
-            Assert.False(File.Exists(destination));
+            Assert.False(File.Exists(missing.FullName));
+            Assert.False(Directory.Exists(missing.FullName));
+            Assert.True(File.GetAttributes(Target).HasFlag(FileAttributes.ReparsePoint));
         }
-        finally { File.Delete(Target); }
+        finally { Directory.Delete(Target); }
     }
 
     public void Dispose()
@@ -271,16 +280,5 @@ internal sealed class TestDirectory : IDisposable
             throw new IOException("Unexpected test cleanup path.");
         foreach (var entry in dir.EnumerateFileSystemInfos()) entry.Delete();
         dir.Delete();
-    }
-}
-
-internal sealed class SymbolicLinkFactAttribute : FactAttribute
-{
-    public SymbolicLinkFactAttribute()
-    {
-        using var temp = new TestDirectory();
-        try { File.CreateSymbolicLink(Path.Combine(temp.Root, "link"), Path.Combine(temp.Root, "absent")); }
-        catch (IOException ex) when ((ex.HResult & 65535) == 1314) { Skip = "Windows did not grant symbolic-link creation to this process."; }
-        catch (UnauthorizedAccessException) { Skip = "Windows denied symbolic-link creation to this process."; }
     }
 }

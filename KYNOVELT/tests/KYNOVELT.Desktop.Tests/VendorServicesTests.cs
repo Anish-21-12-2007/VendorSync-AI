@@ -42,12 +42,20 @@ public class VendorServicesTests(ITestOutputHelper log)
                 a.Start(); b.Start(); c.Start();
                 File.WriteAllText(config, $"[services]\nhost=127.0.0.1\nbackend={((IPEndPoint)a.LocalEndpoint).Port}\nportals={((IPEndPoint)b.LocalEndpoint).Port}\nwebsite={((IPEndPoint)c.LocalEndpoint).Port}\n");
             }
+            using (var normal = new VendorServices(config, dir.FullName))
+            {
+                await normal.Start(new());
+                Assert.Equal(2, normal.ChildIds.Length);
+                Assert.True(normal.Watching);
+                Assert.False(await normal.Healthy(false));
+                Assert.False(await normal.Healthy(false, true));
+            }
             int[] ids;
             using (var host = new VendorServices(config, dir.FullName))
             {
                 using var deadline = new CancellationTokenSource(TimeSpan.FromMinutes(3));
                 var ct = deadline.Token;
-                await host.Start(new());
+                await host.Start(new(), demoFixtures: true);
                 ids = host.ChildIds;
                 Assert.Equal(4, ids.Length);
                 Assert.True(await host.Healthy(false, true));

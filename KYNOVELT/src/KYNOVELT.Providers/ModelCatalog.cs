@@ -37,21 +37,51 @@ public static class ModelCatalog
             ProviderKind.Gemini => id.StartsWith("gemini-1.5", StringComparison.Ordinal) ||
                 id.StartsWith("gemini-2", StringComparison.Ordinal) ||
                 id.StartsWith("gemini-3", StringComparison.Ordinal),
+            ProviderKind.Grok => id.Contains("vision", StringComparison.Ordinal) ||
+                id.StartsWith("grok-4", StringComparison.Ordinal),
+            ProviderKind.Ollama => id.Contains("vl", StringComparison.Ordinal) ||
+                id.Contains("vision", StringComparison.Ordinal) ||
+                id.Contains("llava", StringComparison.Ordinal) ||
+                id.Contains("minicpm-v", StringComparison.Ordinal),
             _ => false
         };
     }
 
-    public static string? GetDestination(ProviderKind kind) =>
-        ProviderPreset.IsSupported(kind) ? ProviderPreset.For(kind).BaseUrl + "/models" : null;
+    public static string? GetDestination(ProviderKind kind) => GetDestination(kind, null);
+
+    public static string? GetDestination(ProviderKind kind, string? baseUrlOverride)
+    {
+        if (!ProviderPreset.IsSupported(kind)) return null;
+        if (kind == ProviderKind.Ollama)
+        {
+            string normalized = ProviderPreset.NormalizeOllamaBaseUrl(baseUrlOverride);
+            var uri = new Uri(normalized);
+            string path = uri.AbsolutePath.TrimEnd('/');
+            if (path.EndsWith("/v1", StringComparison.OrdinalIgnoreCase))
+                path = path[..^3];
+            return uri.GetLeftPart(UriPartial.Authority) + path + "/api/tags";
+        }
+        return ProviderPreset.For(kind).BaseUrl + "/models";
+    }
 
     public static Task<IReadOnlyList<CatalogModel>> ListAsync(ProviderKind kind, string key, int seconds, CancellationToken token)
-        => ListAsync(kind, key, seconds, token, null);
+        => ListAsync(kind, key, seconds, token, null, null);
+
+    public static Task<IReadOnlyList<CatalogModel>> ListAsync(ProviderKind kind, string key, int seconds, string? baseUrlOverride, CancellationToken token)
+        => ListAsync(kind, key, seconds, token, null, baseUrlOverride);
+
+    internal static Task<IReadOnlyList<CatalogModel>> ListAsync(
+        ProviderKind kind, string key, int seconds, CancellationToken token, HttpMessageHandler? handler)
+        => ListAsync(kind, key, seconds, token, handler, null);
 
     internal static async Task<IReadOnlyList<CatalogModel>> ListAsync(
-        ProviderKind kind, string key, int seconds, CancellationToken token, HttpMessageHandler? handler)
+        ProviderKind kind, string key, int seconds, CancellationToken token, HttpMessageHandler? handler, string? baseUrlOverride)
     {
-        var destination = GetDestination(kind);
-        if (destination == null || !SessionCredential.IsValid(key) || seconds is < 1 or > 120)
+        var destination = GetDestination(kind, baseUrlOverride);
+        string effectiveKey = kind == ProviderKind.Ollama && string.IsNullOrWhiteSpace(key)
+            ? ProviderPreset.OllamaPlaceholderKey
+            : key;
+        if (destination == null || !SessionCredential.IsValid(effectiveKey) || seconds is < 1 or > 120)
             throw new ProviderFailure("Select a supported preset and supply its API key and a valid timeout.");
         var preset = ProviderPreset.For(kind);
         var models = new Dictionary<string, CatalogModel>(StringComparer.Ordinal);
@@ -67,16 +97,31 @@ public static class ModelCatalog
                 string query = cursor == null ? "" :
                     (kind == ProviderKind.Gemini ? "?pageToken=" : "?after_id=") + Uri.EscapeDataString(cursor);
                 using var request = new HttpRequestMessage(HttpMethod.Get, destination + query);
-                HttpProvider.Authenticate(request, preset.Protocol, key);
+                if (kind != ProviderKind.Ollama)
+                    HttpProvider.Authenticate(request, preset.Protocol, effectiveKey);
                 using var response = await client.SendAsync(request, deadline.Token);
                 var bytes = await response.Content.ReadAsByteArrayAsync(deadline.Token);
                 if (!response.IsSuccessStatusCode)
                     throw HttpProvider.Diagnostics((int)response.StatusCode, bytes);
                 using var json = JsonDocument.Parse(bytes, FileCreationSchema.JsonOptions);
                 var root = json.RootElement;
-                foreach (var entry in root.GetProperty(kind == ProviderKind.Gemini ? "models" : "data").EnumerateArray())
+                string arrayProperty = kind switch
                 {
-                    var id = entry.GetProperty(kind == ProviderKind.Gemini ? "name" : "id").GetString();
+                    ProviderKind.Gemini or ProviderKind.Ollama => "models",
+                    _ => "data"
+                };
+                foreach (var entry in root.GetProperty(arrayProperty).EnumerateArray())
+                {
+                    string? id = kind switch
+                    {
+                        ProviderKind.Ollama => entry.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String
+                            ? nameProp.GetString()
+                            : entry.TryGetProperty("model", out var modelProp) && modelProp.ValueKind == JsonValueKind.String
+                                ? modelProp.GetString()
+                                : null,
+                        ProviderKind.Gemini => entry.GetProperty("name").GetString(),
+                        _ => entry.GetProperty("id").GetString()
+                    };
                     if (kind == ProviderKind.Gemini)
                     {
                         if (id?.StartsWith("models/", StringComparison.Ordinal) != true ||
@@ -85,7 +130,7 @@ public static class ModelCatalog
                         id = id[7..];
                     }
                     if (id is not { Length: > 0 and <= 256 } || id.Any(char.IsControl) ||
-                        id.Contains(key, StringComparison.Ordinal)) continue;
+                        (!SessionCredential.IsPlaceholderCredential(effectiveKey) && id.Contains(effectiveKey, StringComparison.Ordinal))) continue;
                     bool? vision = null;
                     if (entry.TryGetProperty("capabilities", out var capabilities) && capabilities.ValueKind == JsonValueKind.Object &&
                         capabilities.TryGetProperty("image_input", out var image) && image.ValueKind == JsonValueKind.Object &&
@@ -102,7 +147,7 @@ public static class ModelCatalog
                     _ => null
                 };
                 if (string.IsNullOrEmpty(cursor)) break;
-                if (cursor.Length > 2048 || cursor.Contains(key, StringComparison.Ordinal))
+                if (cursor.Length > 2048 || (!SessionCredential.IsPlaceholderCredential(effectiveKey) && cursor.Contains(effectiveKey, StringComparison.Ordinal)))
                     throw new ProviderFailure("Model catalog returned an invalid cursor.");
             }
             return models.Values.OrderBy(m => m.Id, StringComparer.Ordinal).ToArray();

@@ -136,7 +136,7 @@ internal sealed partial class WorkspaceViewModel
         return operation;
     }
 
-    private async Task RunConversationAsync(SessionProfile selected, string instruction, bool work, bool conversationOnly, bool fromBar,
+    private async Task RunConversationAsync(SessionProfile? selected, string instruction, bool work, bool conversationOnly, bool fromBar,
         bool preserveComposer = false, CancellationToken requestCancellation = default, Action<int, string>? onReplySnapshot = null)
     {
         var session = thread.Session;
@@ -147,7 +147,7 @@ internal sealed partial class WorkspaceViewModel
             for (int revision = 0; ; revision++)
             {
                 if (requestCancellation.IsCancellationRequested) break;
-                var run = new RunItem(instruction, selected.Label, Guid.NewGuid());
+                var run = new RunItem(ActivityTitle(instruction), selected?.Label ?? HindsightModeLabel, Guid.NewGuid());
                 session.Start(run);
                 string? next;
                 bool nextFromBar;

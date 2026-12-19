@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using KYNOVELT.Providers;
 
 namespace KYNOVELT.Desktop;
 
@@ -13,8 +14,10 @@ internal static partial class AssistantReply
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ToolIdentifier();
 
+    internal static string StripThinking(string text) => ThinkTagFilter.Strip(text);
+
     internal static string Clean(string text) => ToolIdentifier().Replace(InternalStatus().Replace(
-        text.Replace("See the activity timeline for what happened.", "", StringComparison.OrdinalIgnoreCase), ""), match =>
+        StripThinking(text).Replace("See the activity timeline for what happened.", "", StringComparison.OrdinalIgnoreCase), ""), match =>
         match.Value.ToLowerInvariant().Replace('.', '_') switch
         {
             "desktop_capture_screen" or "screen_observe" => "monitor capture",
@@ -55,6 +58,7 @@ internal static partial class AssistantReply
 
     internal static string DisplaySavedReply(string text, bool localSummary)
     {
+        text = StripThinking(text);
         if (text.Trim().Equals("See the activity timeline for what happened.", StringComparison.OrdinalIgnoreCase))
             return "The saved record doesn't confirm the final outcome.";
         if (localSummary && (InternalStatus().IsMatch(text) || ToolIdentifier().IsMatch(text)))

@@ -317,6 +317,18 @@ public sealed class MemoryStore
         undoOrder.Push(id);
     }
 
+    public void Clear()
+    {
+        lock (gate)
+        {
+            entries.Clear();
+            history.Clear();
+            undoOrder.Clear();
+            PersistLocked();
+        }
+        Changed?.Invoke();
+    }
+
     private void Load()
     {
         lock (gate)

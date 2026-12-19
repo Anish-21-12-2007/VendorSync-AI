@@ -13,7 +13,9 @@ internal sealed class ChatCompletions(HttpClient client, ProviderSettings settin
 
     protected override object Payload(AgentRequest request, bool legacy, string? image)
     {
-        var messages = new List<object> { new { role = "system", content = SystemInstructions(request, image) } };
+        bool local = IsLocalOllama && request.ReasoningEffort is null or "" or "none";
+        var messages = new List<object> { new { role = "system", content = SystemInstructions(request, image) +
+            (local ? "\n/no_think" : "") } };
         messages.AddRange(request.History.Select(m => new { role = Role(m), content = m.Text }));
         bool initialImage = image != null && request.Exchanges.Count == 0;
         messages.Add(!initialImage ? new { role = "user", content = request.Objective } : new
@@ -39,13 +41,24 @@ internal sealed class ChatCompletions(HttpClient client, ProviderSettings settin
                 }
             });
         }
-        if (request.Tools.Count == 0) return new { model = Model, messages };
-        var tools = request.Tools.Select(t => new
+        bool attachEffort = ProviderPreset.IsLoopbackHttp(Settings.Destination) &&
+            !string.IsNullOrWhiteSpace(request.ReasoningEffort);
+        var payload = new Dictionary<string, object> { ["model"] = Model, ["messages"] = messages };
+        if (attachEffort) payload["reasoning_effort"] = request.ReasoningEffort!;
+        if (local)
+        {
+            payload["think"] = false;
+            payload["reasoning_effort"] = "none";
+            payload["keep_alive"] = "30m";
+            payload["options"] = new { num_ctx = 4096 };
+        }
+        if (request.Tools.Count == 0) return payload;
+        payload["tools"] = request.Tools.Select(t => new
         {
             type = "function",
-            function = new { name = t.WireName, description = t.Description, parameters = Schema(t) }
+            function = new { name = t.WireName, description = t.Description, parameters = IsLocalOllama ? OllamaSchema(t) : Schema(t) }
         }).ToArray();
-        return new { model = Model, messages, tools };
+        return payload;
     }
 
     protected override object StreamingPayload(AgentRequest request, bool legacy, string? image) =>
@@ -74,14 +87,16 @@ internal sealed class ChatCompletions(HttpClient client, ProviderSettings settin
                 if (chunk.Length > 0)
                 {
                     reply.Append(chunk);
-                    onDelta(new ProviderTextDelta(chunk));
+                    if (!IsLocalOllama) onDelta(new ProviderTextDelta(chunk));
                 }
             }
             if (delta.TryGetProperty("tool_calls", out var proposed) && proposed.ValueKind == JsonValueKind.Array)
             {
+                int ordinal = 0;
                 foreach (var call in proposed.EnumerateArray())
                 {
-                    int index = call.TryGetProperty("index", out var idxProp) && idxProp.TryGetInt32(out int idx) ? idx : 0;
+                    int index = call.TryGetProperty("index", out var idxProp) && idxProp.TryGetInt32(out int idx) ? idx : ordinal;
+                    ordinal++;
                     if (!toolCalls.TryGetValue(index, out var state))
                         state = (null, null, new StringBuilder());
                     if (call.TryGetProperty("id", out var idProp) && idProp.ValueKind == JsonValueKind.String)
@@ -90,9 +105,10 @@ internal sealed class ChatCompletions(HttpClient client, ProviderSettings settin
                     {
                         if (fn.TryGetProperty("name", out var nameProp) && nameProp.ValueKind == JsonValueKind.String)
                             state.Name = (state.Name ?? "") + nameProp.GetString();
-                        if (fn.TryGetProperty("arguments", out var argsProp) && argsProp.ValueKind == JsonValueKind.String)
-                            state.Args.Append(argsProp.GetString());
+                        if (fn.TryGetProperty("arguments", out var argsProp))
+                            state.Args.Append(ToolArguments(argsProp));
                     }
+                    if (IsLocalOllama && string.IsNullOrWhiteSpace(state.Id)) state.Id = $"call_{index}";
                     toolCalls[index] = state;
                 }
             }
@@ -106,7 +122,8 @@ internal sealed class ChatCompletions(HttpClient client, ProviderSettings settin
         if (calls.Count == 0 ? finishReason is not (null or "stop") : finishReason is not (null or "tool_calls" or "stop"))
             throw new ProviderFailure("Provider returned an incomplete or unsupported completion.");
 
-        string replyText = reply.ToString();
+        string replyText = DisplayText(reply.ToString(), calls.Count);
+        if (IsLocalOllama && replyText.Length > 0) onDelta(new ProviderTextDelta(replyText));
         var native = new Dictionary<string, object?> { ["role"] = "assistant", ["content"] = replyText };
         if (calls.Count > 0)
         {
@@ -119,6 +136,20 @@ internal sealed class ChatCompletions(HttpClient client, ProviderSettings settin
         }
         return new(replyText, calls, JsonSerializer.SerializeToElement(native));
     }
+
+    private string DisplayText(string text, int calls)
+    {
+        string clean = ThinkTagFilter.Strip(text);
+        if (!IsLocalOllama) return clean;
+        // Malformed schema echoes are untrusted prose. Never execute them or stream a partial definition.
+        return System.Text.RegularExpressions.Regex.IsMatch(clean,
+            """(?i)<tool_call\b|["'](?:function|tool_calls?|parameters)["']\s*:|["']type["']\s*:\s*["']function|["']name["']\s*:\s*["'](?:fs_|ui_|browser_|hindsight_|chrome_|application_|desktop_|window_)|["']arguments["']\s*:""")
+            ? calls > 0 ? "" : "The model returned an invalid tool request. No action was taken."
+            : clean;
+    }
+
+    private string? ToolArguments(JsonElement args) => IsLocalOllama && args.ValueKind == JsonValueKind.Object
+        ? args.GetRawText() : args.GetString();
 
     protected override AgentReply Parse(JsonElement root, IReadOnlyList<ToolSchema> tools)
     {
@@ -133,19 +164,26 @@ internal sealed class ChatCompletions(HttpClient client, ProviderSettings settin
         {
             foreach (var call in proposed.EnumerateArray())
             {
-                if (call.GetProperty("type").GetString() != "function") throw new RejectedRequest("Unsupported provider tool.");
+                if ((!IsLocalOllama || call.TryGetProperty("type", out _)) && call.GetProperty("type").GetString() != "function") throw new RejectedRequest("Unsupported provider tool.");
                 var function = call.GetProperty("function");
-                calls.Add(Call(call.GetProperty("id").GetString(), function.GetProperty("name").GetString(),
-                    function.GetProperty("arguments").GetString(), tools));
+                var id = call.TryGetProperty("id", out var callId) ? callId.GetString() : null;
+                if (IsLocalOllama && string.IsNullOrWhiteSpace(id)) id = $"call_{calls.Count}";
+                calls.Add(Call(id, function.GetProperty("name").GetString(), ToolArguments(function.GetProperty("arguments")), tools));
             }
         }
         if (calls.Count == 0 ? reason != "stop" : reason is not (null or "tool_calls" or "stop"))
             throw new ProviderFailure("Provider returned an incomplete or unsupported completion.");
-        var reply = message.TryGetProperty("content", out var content) ? content.GetString() ?? "" : "";
+        var rawReply = message.TryGetProperty("content", out var content) ? content.GetString() ?? "" : "";
+        var reply = DisplayText(rawReply, calls.Count);
         // Preserve documented OpenRouter reasoning_details where supplied. Compatibility
         // gateways must accept their own assistant continuation format.
         var native = new Dictionary<string, object?> { ["role"] = "assistant", ["content"] = reply };
-        if (calls.Count > 0) native["tool_calls"] = proposed;
+        if (calls.Count > 0) native["tool_calls"] = !IsLocalOllama ? proposed : proposed.EnumerateArray().Select((call, i) => new
+        {
+            id = calls[i].Id, type = "function",
+            function = new { name = call.GetProperty("function").GetProperty("name").GetString(),
+                arguments = ToolArguments(call.GetProperty("function").GetProperty("arguments")) }
+        }).ToArray();
         if (message.TryGetProperty("reasoning_details", out var reasoning)) native["reasoning_details"] = reasoning;
         return new(reply, calls, JsonSerializer.SerializeToElement(native));
     }

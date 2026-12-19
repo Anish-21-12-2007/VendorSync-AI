@@ -12,7 +12,6 @@ public interface IApplicationWindowHandoff
     bool FullLaunchAccess => false;
     bool ElevationRequested => false;
     bool ElevateApplication(ApprovedApplicationEntry app) => ElevationRequested;
-    void UseProfilePicker() { }
     Uri? ChromeDestination(ApprovedApplicationEntry app) => null;
     string? ChromeProfileDirectory(ApprovedApplicationEntry app) => null;
     void RequireLaunchAccess();
@@ -555,6 +554,8 @@ public sealed class TerminalTool : ITool
     {
         if (query is { Length: > 90 } || query?.Any(char.IsControl) == true)
             throw new RejectedRequest("Enter a brief application name.");
+        if (!string.IsNullOrWhiteSpace(query) && query.Contains("hindsight", StringComparison.OrdinalIgnoreCase))
+            throw new RejectedRequest("Hindsight Cloud is a built-in memory backend, not an installed Windows app. Use hindsight_save_memory, hindsight_recall_memory, hindsight_set_chrome_profile, or hindsight_set_preference.");
         if (query != null && windowHandoff?.FullLaunchAccess == true) apps.IncludePathApplication(query);
         var entries = apps.Search(query);
         int approvedCount = entries.Count(LaunchAllowed);
@@ -966,22 +967,16 @@ public sealed class TerminalTool : ITool
                     started.ExitCode is not (null or 0) ? started.Outcome : null);
             }
 
-            var ordinary = app with { ChromeDestination = null };
-            if (plan.ExtraArguments is [var arg] && windowHandoff.FullLaunchAccess &&
-                windowHandoff.ChromeProfileDirectory(app) is { } directory && arg == "--profile-directory=" + directory)
+            if (plan.ExtraArguments is [var arg] && arg.StartsWith("--profile-directory=", StringComparison.Ordinal))
+            {
+                if (!windowHandoff.FullLaunchAccess || windowHandoff.ChromeProfileDirectory(app) is not { } directory ||
+                    arg != "--profile-directory=" + directory)
+                    throw new RejectedRequest("The selected Chrome profile changed. Choose the profile again.");
                 app = ChromeProfiles.BindArgument(app, directory);
-            var attempt = await windowHandoff.LaunchAsync(details, app,
+            }
+            // A failed named launch never authorizes a second, unscoped activation.
+            return await windowHandoff.LaunchAsync(details, app,
                 ct => Activate(app, plan.ExtraArguments ?? [], ct), cancellation).ConfigureAwait(false);
-            if (attempt.Status != ExecutionStatus.Unverified || attempt.Failure == FailureKind.DesktopElevationMismatch ||
-                plan.Elevated || plan.ExtraArguments is not [var argument] ||
-                !argument.StartsWith("--profile-directory=", StringComparison.Ordinal) || !windowHandoff.FullLaunchAccess)
-                return attempt;
-            cancellation.ThrowIfCancellationRequested();
-            windowHandoff.RequireLaunchAccess();
-            EnsurePinnedIdentityMatchesPlan(ordinary.ExecutablePath, plan);
-            windowHandoff.UseProfilePicker();
-            return await windowHandoff.LaunchAsync(details, ordinary, ct => Activate(ordinary, [], ct), cancellation)
-                .ConfigureAwait(false);
         }
         if (app.Kind == ApplicationKind.Packaged)
         {

@@ -15,7 +15,7 @@ import tempfile
 import os
 
 _sandbox = tempfile.TemporaryDirectory()
-os.environ.update(VENDORSYNC_MANAGED="1", VENDORSYNC_DATA=_sandbox.name, HINDSIGHT_API_KEY="",
+os.environ.update(VENDORSYNC_MANAGED="1", VENDORSYNC_DEMO_FIXTURES="1", VENDORSYNC_DATA=_sandbox.name, HINDSIGHT_API_KEY="",
                   LLM_PROVIDER="chatgpt_login", HINDSIGHT_BANK_ID="vendorsync-org-bank")
 os.environ.pop("VENDORSYNC_TOKEN", None)
 from pathlib import Path

@@ -526,11 +526,11 @@ public partial class WorkspaceTests
             window.UpdateLayout();
 
             var root = (FrameworkElement)window.Content;
-            var projectsButton = FindByAutomationName<Button>(root, "Projects");
+            var memoryButton = FindByAutomationName<Button>(root, "Memory & Rules");
             var settingsButton = FindByAutomationName<Button>(root, "Settings");
-            Assert.True(projectsButton.IsEnabled);
+            Assert.True(memoryButton.IsEnabled);
             Assert.True(settingsButton.IsEnabled);
-            AssertVisibleWithinWidth(projectsButton, root);
+            AssertVisibleWithinWidth(memoryButton, root);
             AssertVisibleWithinWidth(settingsButton, root);
 
             var terminalPanel = Assert.IsType<TerminalView>(window.FindName("TerminalPanel"));

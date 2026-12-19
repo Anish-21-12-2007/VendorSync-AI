@@ -794,11 +794,11 @@ public sealed partial class ProjectWorkspaceTests
             window.UpdateLayout();
 
             var root = (FrameworkElement)window.Content;
-            var projectsButton = FindByAutomationName<Button>(root, "Projects");
+            var autopilotButton = FindByAutomationName<Button>(root, "Browser Autopilot");
             var settingsButton = FindByAutomationName<Button>(root, "Settings");
-            Assert.True(projectsButton.IsEnabled);
+            Assert.True(autopilotButton.IsEnabled);
             Assert.True(settingsButton.IsEnabled);
-            AssertVisibleWithinWidth(projectsButton, root);
+            AssertVisibleWithinWidth(autopilotButton, root);
             AssertVisibleWithinWidth(settingsButton, root);
 
             var projectsPanel = Assert.IsType<ProjectsView>(window.FindName("ProjectsPanel"));
@@ -842,7 +842,7 @@ public sealed partial class ProjectWorkspaceTests
             await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
             window.UpdateLayout();
 
-            AssertVisibleWithinWidth(projectsButton, root);
+            AssertVisibleWithinWidth(autopilotButton, root);
             AssertVisibleWithinWidth(settingsButton, root);
             AssertVisibleWithinWidth(policyNotice, root);
             AssertVisibleWithinWidth(openReadOnly, root);

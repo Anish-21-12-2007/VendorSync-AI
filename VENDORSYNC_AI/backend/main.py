@@ -61,6 +61,8 @@ class AppState:
             session_file=self.settings.chatgpt_session_file,
             model=self.settings.chatgpt_model,
             provider=self.settings.llm_provider,
+            ollama_base_url=self.settings.ollama_base_url,
+            ollama_model=self.settings.ollama_model,
         )
         # Keyed by portal_name to avoid double counting profile-switch retries.
         self.portal_runs: dict[str, dict[str, Any]] = {}
@@ -116,7 +118,7 @@ async def desktop_boundary(request, call_next):
         # Keep bank, provider, model and desktop capabilities private.
         if (request.method == "GET" and request.url.path == "/api/health"
                 and request.client and request.client.host in {"127.0.0.1", "::1", "::ffff:127.0.0.1"}):
-            return JSONResponse({"status": "ok", "hindsight_mode": state.memory.hindsight_mode})
+            return JSONResponse({"service": "vendorsync-backend", "status": "ok", "hindsight_mode": state.memory.hindsight_mode})
         return JSONResponse({"detail": "Desktop session required"}, status_code=401)
     return await call_next(request)
 
@@ -149,7 +151,7 @@ async def map_fields(req: MapFieldsRequest) -> MapFieldsResponse:
     field_query = f"Onboarding fields for {req.portal_name}: {', '.join(field_labels)}"
 
     # Query all 3 Hindsight memory layers in parallel + synthesize via reflect.
-    company_refs, pref_refs, rule_refs, reflection_summary = await asyncio.gather(
+    company_refs, pref_refs, rule_refs, reflection_summary, desktop = await asyncio.gather(
         state.memory.recall_layer(layer=LAYER_COMPANY_DATA, query=field_query, portal_name=req.portal_name),
         state.memory.recall_layer(
             layer=LAYER_WORKFLOW_PREF,
@@ -162,11 +164,20 @@ async def map_fields(req: MapFieldsRequest) -> MapFieldsResponse:
             portal_name=req.portal_name,
         ),
         state.memory.reflect_for_portal(portal_name=req.portal_name, field_labels=field_labels),
+        state.memory.desktop_facts(field_query),
     )
     recalled_memories = [*company_refs, *pref_refs, *rule_refs]
 
     company_facts = state.memory.get_company_facts()
     workflow_prefs = state.memory.get_workflow_prefs()
+
+    for key, value in desktop.items():
+        if key == "preferred_chrome_profile":
+            workflow_prefs["profile_name"] = value
+        elif not key.startswith("preferred_"):
+            canonical = resolve_canonical_key(field_label=key.replace("_", " "))
+            if canonical:
+                company_facts.setdefault(canonical, value)
 
     mapped_values, missing_fields, recalled_rules, llm_mode = await map_portal_fields(
         portal_name=req.portal_name,
@@ -430,6 +441,14 @@ async def get_metrics() -> MetricsResponse:
         total_fields_mapped=total_fields,
         portal_breakdown=breakdown,
     )
+
+
+@app.post("/api/memory/clear-mirror")
+async def clear_memory_mirror():
+    runs.check_free()
+    state.memory.clear_mirror()
+    sync_supplier()
+    return {"cleared": True}
 
 
 @app.post("/api/reset-demo", response_model=ResetDemoResponse)

@@ -9,12 +9,12 @@ public static class VoiceEngineFactory
 {
     public static VoiceSessionCoordinator CreateCoordinator(
         VoiceSessionConfig? config = null,
-        VoiceModelManager? modelManager = null)
+        VoiceModelManager? modelManager = null, WindowsAudioInputCapture? capture = null)
     {
         config ??= new VoiceSessionConfig();
         modelManager ??= new VoiceModelManager(config.ModelsRootDirectory);
 
-        IAudioInputCapture input = new WindowsAudioInputCapture();
+        IAudioInputCapture input = capture ?? new WindowsAudioInputCapture();
         IAudioOutputPlayer output = new WindowsAudioOutputPlayer();
         IEmotionAwareSpeechRecognizer recognizer = CreateSpeechRecognizer(config, modelManager);
         ISpeechSynthesisProvider synthesizer = CreateSpeechSynthesizer(config, modelManager);
@@ -39,7 +39,11 @@ public static class VoiceEngineFactory
         ArgumentNullException.ThrowIfNull(config);
         ArgumentNullException.ThrowIfNull(modelManager);
 
-        if (config.RecognitionBackend == VoiceBackendKind.Auto && config.EnglishModel == EnglishSpeechModel.Auto &&
+        if (config.PreferLowLatencyCpu && config.RecognitionBackend == VoiceBackendKind.Auto &&
+            config.EnglishModel == EnglishSpeechModel.Auto && modelManager.ResolveSenseVoicePaths() is { } cpu)
+            return new SherpaOnnxSpeechRecognizer(cpu.ModelPath, cpu.TokensPath, config.NumThreads, config.RecognitionLanguage);
+
+        if (!config.PreferLowLatencyCpu && config.RecognitionBackend == VoiceBackendKind.Auto && config.EnglishModel == EnglishSpeechModel.Auto &&
             WhisperTurbo.Discover(modelManager.RootDirectory) is { } turbo)
             return new WhisperTurbo(turbo, config);
 
@@ -100,13 +104,14 @@ public static class VoiceEngineFactory
         {
             return new SherpaOnnxSileroVad(
                 sileroPath,
-                threshold: config.VadSpeechThreshold,
+                threshold: Math.Min(0.32f, config.VadSpeechThreshold),
+                minSpeechSeconds: 0.096f,
                 minSilenceSeconds: Math.Max(0.2f, config.VadSilenceTimeoutMs / 1000.0f),
                 numThreads: 1);
         }
 
         return new EnergyVoiceActivityDetector(
-            rmsThreshold: 0.025f,
+            rmsThreshold: 0.006f,
             silenceTimeoutMs: config.VadSilenceTimeoutMs);
     }
 

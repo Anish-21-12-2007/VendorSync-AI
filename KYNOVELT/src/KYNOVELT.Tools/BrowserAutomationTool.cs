@@ -996,7 +996,28 @@ public sealed class BrowserAutomationService : IEmergencyStop, IDisposable
     public async Task<BrowserScreenshotResult> CaptureScreenshotAsync(bool fullPage = false, CancellationToken cancellation = default)
     {
         EnsureActiveSession();
-        var result = await SendCdpAsync("Page.captureScreenshot", new { format = "png", captureBeyondViewport = fullPage }, cancellation).ConfigureAwait(false);
+        const string privacy = """
+            (() => {
+              if (location.hostname === 'docs.google.com' && location.pathname.startsWith('/forms/'))
+                return 'private';
+              const style = document.createElement('style');
+              style.id = 'vendorsync-capture-mask';
+              style.textContent = 'input,textarea,select,[contenteditable],[role=textbox],iframe{visibility:hidden!important}';
+              document.documentElement.appendChild(style);
+              return 'masked';
+            })()
+            """;
+        if (await EvaluateStringAsync(privacy, cancellation).ConfigureAwait(false) != "masked")
+            throw new RejectedRequest("Screenshots are unavailable on private forms.");
+        JsonElement result;
+        try
+        {
+            result = await SendCdpAsync("Page.captureScreenshot", new { format = "png", captureBeyondViewport = fullPage }, cancellation).ConfigureAwait(false);
+        }
+        finally
+        {
+            await EvaluateStringAsync("document.getElementById('vendorsync-capture-mask')?.remove()", CancellationToken.None).ConfigureAwait(false);
+        }
         string b64 = result.GetProperty("data").GetString()
             ?? throw new RejectedRequest("Browser screenshot returned no image data.");
         byte[] png = Convert.FromBase64String(b64);

@@ -139,6 +139,55 @@
                             </StackPanel>
                         </DockPanel>
 
+                        <!-- Hindsight Cloud (.env Auto-Loaded) -->
+                        <Border Style="{StaticResource HudCard}" Margin="0,0,0,14" AutomationProperties.Name="Hindsight Cloud connection">
+                            <StackPanel>
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="Verify Hindsight Cloud" Command="{Binding TestHindsightConnectionCommand}" Style="{StaticResource Primary}" VerticalAlignment="Center" />
+                                    <StackPanel>
+                                        <TextBlock Text="Hindsight Cloud Memory" FontSize="15" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding HindsightModeLabel}" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <TextBlock Foreground="{DynamicResource Muted}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap">
+                                    <Run Text=".env Status: " /><Run Text="{Binding HindsightEnvStatus, Mode=OneWay}" Foreground="{DynamicResource Ink}" />
+                                    <Run Text="  ·  Bank: " /><Run Text="{Binding HindsightBankId, Mode=OneWay}" Foreground="{DynamicResource Ink}" />
+                                    <Run Text="  ·  URL: " /><Run Text="{Binding HindsightApiUrl, Mode=OneWay}" Foreground="{DynamicResource Ink}" />
+                                </TextBlock>
+                                <TextBlock Text="{Binding HindsightLastStatus}" Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Zero-Config Ollama Local / Gemini / Grok Quick Connect -->
+                        <Border Style="{StaticResource HudCard}" Margin="0,0,0,14" AutomationProperties.Name="Zero-config API key setup">
+                            <StackPanel>
+                                <TextBlock Text="API Keys &amp; Providers" FontSize="15" FontWeight="SemiBold" />
+                                <TextBlock Text="Run locally with Ollama (qwen3:8b, no key needed) or paste your Gemini (gemini-2.5-flash) / Grok xAI (grok-3-mini) key to switch immediately."
+                                           Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,3,0,10" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="210" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="10" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="QuickProviderKind" SelectedIndex="0" SelectionChanged="QuickProviderChanged" VerticalAlignment="Center" AutomationProperties.Name="Quick API provider">
+                                        <ComboBoxItem Content="Ollama Local (qwen3:8b)" Tag="Ollama" />
+                                        <ComboBoxItem Content="Google Gemini (gemini-2.5-flash)" Tag="Gemini" />
+                                        <ComboBoxItem Content="Grok xAI (grok-3-mini)" Tag="Grok" />
+                                    </ComboBox>
+                                    <PasswordBox x:Name="QuickKeyInput" Grid.Column="2" MaxLength="4096" PasswordChar="●"
+                                                 AutomationProperties.Name="Quick API key" Padding="8,6" IsEnabled="False"
+                                                 ToolTip="No API key needed for local Ollama"
+                                                 Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Ink}" />
+                                    <Button Grid.Column="4" Content="Connect &amp; Activate" Click="ApplyQuickKey"
+                                            Style="{StaticResource Primary}" IsEnabled="{Binding Editable}" />
+                                </Grid>
+                                <CheckBox x:Name="QuickRememberKey" Content="Remember key on this PC (DPAPI)" IsChecked="False" IsEnabled="False" Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Border>
+
                         <!-- ChatGPT Plan -->
                         <Border Style="{StaticResource HudCard}" Margin="0,0,0,14" AutomationProperties.Name="ChatGPT plan connection">
                             <StackPanel>
@@ -251,9 +300,14 @@
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock Text="API key" Style="{StaticResource Label}" />
+                                <TextBlock Text="Optional for local Ollama (uses placeholder &quot;ollama&quot;, no key required)."
+                                           Visibility="{Binding Form.RequiresApiKey,Converter={StaticResource Invert}}"
+                                           Foreground="{DynamicResource Muted}" FontSize="11.5" Margin="0,3,0,2" />
                                 <PasswordBox x:Name="KeyInput" MaxLength="4096" AutomationProperties.Name="API key" PasswordChar="●"
+                                             IsEnabled="{Binding Form.RequiresApiKey}"
                                              Margin="0,5,0,6" Padding="8,5" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Ink}" />
                                 <CheckBox x:Name="RememberApiKey" Content="Remember API key on this PC" IsChecked="{Binding Form.Remember}"
+                                          IsEnabled="{Binding Form.RequiresApiKey}"
                                           ToolTip="Otherwise the key is kept for this session." Margin="0,0,0,10" />
                                 <TextBlock Text="Exact model identifier" Style="{StaticResource Label}" />
                                 <DockPanel Margin="0,5,0,6">
@@ -273,6 +327,10 @@
                                     </ComboBox.Style>
                                 </ComboBox>
                                 <TextBlock Text="{Binding Form.ModelCatalogDestination,StringFormat='Model refresh sends your key to {0}.'}"
+                                           Visibility="{Binding Form.RequiresApiKey,Converter={StaticResource Visible}}"
+                                           Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,3" />
+                                <TextBlock Text="{Binding Form.ModelCatalogDestination,StringFormat='Model refresh queries {0} locally (no key sent).'}"
+                                           Visibility="{Binding Form.RequiresApiKey,Converter={StaticResource Invert}}"
                                            Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,3" />
                                 <TextBlock Text="{Binding CatalogStatus}" Foreground="{DynamicResource Muted}" FontSize="11.5" TextWrapping="Wrap" />
                                 <CheckBox Content="Enable native function calls for this model" IsChecked="{Binding Form.Tools}" Margin="0,10,0,4" />
@@ -281,6 +339,11 @@
                                 </CheckBox>
                                 <Expander Header="Advanced connection settings" Margin="0,10,0,0" Foreground="{DynamicResource Muted}">
                                     <StackPanel Margin="0,8,0,2">
+                                        <StackPanel Visibility="{Binding Form.ShowsBaseUrl,Converter={StaticResource Visible}}">
+                                            <TextBlock Text="Ollama base URL (loopback)" Style="{StaticResource Label}" />
+                                            <TextBox AutomationProperties.Name="Ollama base URL" Text="{Binding Form.BaseUrl,UpdateSourceTrigger=PropertyChanged}"
+                                                     MaxLength="256" Margin="0,4,0,8" Padding="8,5" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource Line}" Foreground="{DynamicResource Ink}" />
+                                        </StackPanel>
                                         <TextBlock Text="Protocol" Style="{StaticResource Label}" />
                                         <ComboBox ItemsSource="{Binding Form.Protocols}" SelectedItem="{Binding Form.Protocol}" AutomationProperties.Name="API protocol" Margin="0,4,0,8" />
                                         <TextBlock Text="Network timeout (seconds)" Style="{StaticResource Label}" />

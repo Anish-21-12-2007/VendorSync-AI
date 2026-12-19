@@ -40,6 +40,8 @@ internal sealed partial class WorkspaceViewModel
         foreach (var saved in state.Profiles.Where(p => ProviderPreset.IsSupported(p.Kind)))
         {
             var key = store?.ReadCredential(saved);
+            if (key == null && saved.Kind == ProviderKind.Ollama)
+                key = ProviderPreset.OllamaPlaceholderKey;
             // Older profiles used the same false value for the default and for a manual choice.
             var current = saved with
             {
@@ -106,7 +108,7 @@ internal sealed partial class WorkspaceViewModel
                 t.Runs.Where(r => (r.Finished != null || r.Started == null) && Enum.TryParse<ExecutionStatus>(r.State, out _))
                     .Select(r => new SavedRun(r.Id, r.Title, r.Model, r.State, r.Time, r.Detail, r.Started, r.Finished,
                         r.Steps.Select(a => new SavedAction(a.Id, a.Name, a.State,
-                            a.Name.StartsWith("cli.", StringComparison.Ordinal) ? "" : a.Target, a.Detail, a.Evidence, a.At)).ToArray(), r.ObjectiveStatus))
+                            a.Name.StartsWith("cli.", StringComparison.Ordinal) ? "" : SecretGuard.Redact(a.Target), SecretGuard.Redact(a.Detail), SecretGuard.Redact(a.Evidence), a.At)).ToArray(), r.ObjectiveStatus))
                     .ToArray(), t.Session.Id)).ToArray(),
             RecentProjects.Take(24).ToArray(),
             SnapshotBehaviorSettings(),
@@ -224,6 +226,8 @@ internal sealed partial class WorkspaceViewModel
             if (supplied && ContainsChatGptSecret(maskedInput))
                 throw new ArgumentException("ChatGPT session credentials cannot be used as API keys.");
             string? key = supplied ? maskedInput : retain ? existing!.KeyForTrustedSettings : null;
+            if (Form.Kind == ProviderKind.Ollama && string.IsNullOrWhiteSpace(key))
+                key = ProviderPreset.OllamaPlaceholderKey;
             if (supplied && !IsValidProviderKey(key)) throw new ArgumentException("Enter a valid API key without Bearer, quotes or whitespace.");
             if (key == null && (!retain || Form.Remember))
                 throw new ArgumentException("Enter a key for this provider, model and endpoint.");
@@ -234,7 +238,7 @@ internal sealed partial class WorkspaceViewModel
             if (display.Length == 0) display = config.ProviderId;
             if (display.Length > 120 || display.Any(char.IsControl)) throw new ArgumentException("Enter a valid profile name.");
             if (new[] { display, config.ProviderId, config.ApiBaseUrl.AbsoluteUri, config.Model }.Any(
-                field => key != null && field.Contains(key, StringComparison.Ordinal) || ContainsSessionSecret(field)))
+                field => key != null && !SessionCredential.IsPlaceholderCredential(key) && field.Contains(key, StringComparison.Ordinal) || ContainsSessionSecret(field)))
                 throw new ArgumentException("An API key belongs only in the masked credential field.");
 
             if (retain && !supplied) config = config with { Credential = existing!.Config.Credential };
@@ -259,7 +263,8 @@ internal sealed partial class WorkspaceViewModel
             Form.Load(saved);
             next = null;
             string target = $"“{saved.DisplayName}” ({config.Model}) at {config.Destination.AbsoluteUri}";
-            string keyStatus = key == null ? "No API key configured." :
+            string keyStatus = saved.Kind == ProviderKind.Ollama ? "Local Ollama (no API key required)." :
+                key == null ? "No API key configured." :
                 saved.Remember ? "API key remembered on this PC." : "API key kept for this session.";
             if (store == null) Feedback = $"Applied {target} for this session. {keyStatus}";
             else Feedback = $"{(existing == null ? "Created" : "Updated")} and selected {target}. {keyStatus}";
@@ -317,6 +322,7 @@ internal sealed partial class WorkspaceViewModel
     {
         if (!all) return DeleteConversation(thread);
         if (!Editable || !GuardEditorDrafts() || !WriteLocal(Snapshot([]))) return false;
+        MemoryDeletion = RemoveMemoryAsync(conversations: Threads.ToArray());
         ApplyHistory([]);
         return true;
     }
@@ -327,6 +333,7 @@ internal sealed partial class WorkspaceViewModel
         var remaining = Threads.Where(t => t != target).ToArray();
         if (!WriteLocal(Snapshot(remaining))) return false;
         Feedback = "Conversation deleted.";
+        MemoryDeletion = RemoveMemoryAsync(conversations: [target]);
         if (target == thread)
             ApplyHistory(remaining);
         else
@@ -359,6 +366,8 @@ internal sealed partial class WorkspaceViewModel
         ResetBehaviorSettings();
         ApplyHistory([]);
         NewProfile();
+        if (isProductionHindsight && hindsightClient != null)
+            TryAutoConfigureEnvProvider(hindsightClient.Config);
         Feedback = "Stored VendorSync AI data cleared."; Refresh();
         return true;
     }
@@ -402,30 +411,38 @@ internal sealed partial class WorkspaceViewModel
         var preset = ProviderPreset.For(Form.Kind);
         var key = enteredKey.Length != 0 ? enteredKey :
             editing?.Saved.Kind == Form.Kind && editing.Config.Protocol == Form.Protocol &&
-            editing.Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/') == preset.BaseUrl
+            (Form.Kind == ProviderKind.Ollama || editing.Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/') == preset.BaseUrl)
                 ? editing.KeyForTrustedSettings : null;
+        if (Form.Kind == ProviderKind.Ollama && string.IsNullOrWhiteSpace(key))
+            key = ProviderPreset.OllamaPlaceholderKey;
         if (!IsValidProviderKey(key) || ContainsChatGptSecret(key!) ||
             !int.TryParse(Form.Timeout, out var seconds) || seconds is < 1 or > 120)
         {
             Feedback = "Enter the provider API key and a valid timeout to refresh models.";
             return Task.CompletedTask;
         }
-        return operation = LoadModelsAsync(Form.Kind, key!, seconds, destination);
+        return operation = LoadModelsAsync(Form.Kind, key!, seconds, destination, Form.Kind == ProviderKind.Ollama ? Form.BaseUrl : null);
     }
 
     private static bool IsValidProviderKey(string? key) => SessionCredential.IsValid(key) &&
         key![0] is not ('"' or '\'') && key[^1] is not ('"' or '\'');
 
-    private async Task LoadModelsAsync(ProviderKind kind, string key, int seconds, string destination)
+    private async Task LoadModelsAsync(ProviderKind kind, string key, int seconds, string destination, string? baseUrlOverride = null)
     {
         Begin("Refreshing models");
         Feedback = "";
         try
         {
-            var result = await Task.Run(() => listModels(kind, key, seconds, cancel!.Token));
+            var result = await Task.Run(() =>
+                kind == ProviderKind.Ollama &&
+                listModels == (Func<ProviderKind, string, int, CancellationToken, Task<IReadOnlyList<CatalogModel>>>)ModelCatalog.ListAsync &&
+                !string.IsNullOrWhiteSpace(baseUrlOverride)
+                    ? ModelCatalog.ListAsync(kind, key, seconds, baseUrlOverride, cancel!.Token)
+                    : listModels(kind, key, seconds, cancel!.Token));
             cancel!.Token.ThrowIfCancellationRequested();
             ModelChoices.Clear();
-            foreach (var model in result.Where(m => !m.Id.Contains(key, StringComparison.Ordinal) &&
+            foreach (var model in result.Where(m =>
+                (SessionCredential.IsPlaceholderCredential(key) || !m.Id.Contains(key, StringComparison.Ordinal)) &&
                 !ContainsSessionSecret(m.Id))) ModelChoices.Add(model);
             CatalogStatus = $"{ModelChoices.Count} model IDs loaded. Presence in the list does not verify text or tool access.";
         }
@@ -435,7 +452,10 @@ internal sealed partial class WorkspaceViewModel
         finally { End(); }
     }
 
-    private bool ContainsSessionSecret(string text) => Profiles.Any(p => p.ContainsCredential(text)) || ContainsChatGptSecret(text);
+    private bool ContainsSessionSecret(string text) =>
+        Profiles.Any(p => p.ContainsCredential(text)) ||
+        ContainsChatGptSecret(text) ||
+        sessionSecrets.Any(s => !string.IsNullOrEmpty(s) && text.Contains(s, StringComparison.Ordinal));
 
     private sealed class GuardedProvider(IDesktopConnection connection, SessionProfile[] profiles, ChatGptRegistration[] accounts,
         Action? onImageResponse = null) : IAiProvider, IStreamingAgentProvider

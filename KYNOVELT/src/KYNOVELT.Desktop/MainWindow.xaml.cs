@@ -62,14 +62,15 @@ public partial class MainWindow : Window
     }
 
     private VendorDeck? deck;
-    internal void EnableVendorSync()
+    internal void EnableVendorSync(bool demoFixtures)
     {
-        DeckHost.Content = deck = new VendorDeck(vm, settings =>
+        if (deck != null) return;
+        DeckHost.Content = deck = new VendorDeck(vm, destination =>
         {
             DeckHost.Visibility = Visibility.Collapsed;
             ShellRoot.Visibility = Visibility.Visible;
-            if (settings) vm.Settings.Execute(null);
-        });
+            vm.OpenAssistantPage(destination);
+        }, demoFixtures);
         ReturnToDeck.Visibility = Visibility.Visible;
         ShowDeck(this, new RoutedEventArgs());
         deck.Start();
@@ -430,8 +431,8 @@ public partial class MainWindow : Window
         barAvailable = vm.WorkBarAvailable;
         if (!barAvailable) workWindow?.Hide();
         else if (WindowState == WindowState.Minimized) ShowFloatingWork();
-        if (!barAvailable && !vm.DesktopCompanionActive && WindowState == WindowState.Minimized)
-            voiceWindow?.Close();
+        // Work-bar eligibility changes while a reply runs. The voice window owns
+        // its listening session and closes on explicit dismissal, tray hide or exit.
     }
 
     private void ShowFloatingWork()
@@ -522,10 +523,10 @@ public partial class MainWindow : Window
             {
                 var confirmHide = MessageBox.Show(
                     this,
-                    "VendorSync AI is configured to stay running in the Windows system tray when closed.\n\n" +
-                    "Graphical objectives stop when VendorSync AI is hidden. Other authorized tasks can continue within their budgets and wait for foreground review. Choose Exit VendorSync AI to shut down completely.\n\n" +
-                    "Hide VendorSync AI to the system tray?",
-                    "Keep VendorSync AI running in the system tray?",
+                    "KYNOVELT is configured to stay running in the Windows system tray when closed.\n\n" +
+                    "Graphical objectives stop when KYNOVELT is hidden. Other authorized tasks can continue within their budgets and wait for foreground review. Choose Exit KYNOVELT to shut down completely.\n\n" +
+                    "Hide KYNOVELT to the system tray?",
+                    "Keep KYNOVELT running in the system tray?",
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Information,
                     MessageBoxResult.Yes);
@@ -558,8 +559,8 @@ public partial class MainWindow : Window
         {
             var confirmExit = MessageBox.Show(
                 this,
-                "An active task or pending approval is open. Exit VendorSync AI and cancel remaining work?",
-                "Exit VendorSync AI?",
+                "An active task or pending approval is open. Exit KYNOVELT and cancel remaining work?",
+                "Exit KYNOVELT?",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 MessageBoxResult.No);

@@ -18,6 +18,7 @@
 *.user
 *.session*
 .local_memory_mirror*
+.demo_memory_mirror*
 bin/
 obj/
 .venv*/
@@ -67,3 +68,8 @@ TestResults/
 **/tokens.json
 **/token.json
 *.binlog
+hindsight-mirror.json
+verify/
+VERIFY/
+DEMO_ASSETS/
+DEMO_ASSETS/*.mp4

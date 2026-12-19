@@ -37,6 +37,8 @@ internal sealed record ChromeProfiles(string Name, string? Directory, bool Activ
         var validated = ApplicationCatalog.ValidateApplicationArguments(app, args);
         bool chrome = app.Shortcut == null && Path.GetFileName(app.ExecutablePath).Equals("chrome.exe", StringComparison.OrdinalIgnoreCase);
         string[] flags = ["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble"];
+        if (chrome && validated.Any(a => a.StartsWith("--profile-directory=", StringComparison.Ordinal)))
+            flags = [.. flags, "--new-window"];
         if (app.ChromeDestination is not { } uri) return chrome ? [.. flags, .. validated] : validated;
         if (app.Shortcut != null || !Path.GetFileName(app.ExecutablePath).Equals("chrome.exe", StringComparison.OrdinalIgnoreCase) ||
             uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo.Length != 0 || !uri.IsDefaultPort ||
@@ -49,54 +51,85 @@ internal sealed record ChromeProfiles(string Name, string? Directory, bool Activ
     internal static bool ValidDirectory(string directory) =>
         Regex.IsMatch(directory, @"\A(?:Default|Profile [0-9]{1,8})\z", RegexOptions.CultureInvariant);
 
+    internal static bool IsProfileOrBrowserPhrase(string text) =>
+        Regex.IsMatch(text, @"\b(?:account|profile|in\s+chrome|that\s+link|google\s+form|form)\b", Flags);
+
     internal static string? RequestedName(string instruction)
     {
-        if (!Regex.IsMatch(instruction, @"\bChrome\b", Flags) ||
-            Regex.IsMatch(instruction, @"\b(?:not|never|don['’]?t|without|avoid)\b", Flags)) return null;
+        if (Regex.IsMatch(instruction, @"\b(?:not|never|don['’]?t|without|avoid)\b", Flags)) return null;
+        bool mentionsChromeOrAccount = Regex.IsMatch(instruction, @"\b(?:chrome|profile|account)\b", Flags);
+        if (!mentionsChromeOrAccount) return null;
+        // Parse the profile portion separately from the browser launch verb.
+        foreach (var prefix in new[] { "open chrome ", "launch chrome ", "start chrome ", "open google chrome " })
+            if (instruction.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                var rest = instruction[prefix.Length..];
+                if (new[] { "with ", "in ", "using ", "select ", "choose " }.Any(p => rest.StartsWith(p, StringComparison.OrdinalIgnoreCase)) &&
+                    (rest.Contains("profile", StringComparison.OrdinalIgnoreCase) || rest.Contains("account", StringComparison.OrdinalIgnoreCase)))
+                    instruction = rest;
+                break;
+            }
         var match = Regex.Match(instruction,
-            """\b(?:select|choose|click|use|using|with|switch to|open|in)\s+(?:(?:on|my|the|a|Chrome)\s+)*["']?(?<name>(?!(?:and|then|select|click|use)\b)[\p{L}\d_-]+(?: (?!(?:and|then|select|click|use)\b)[\p{L}\d_-]+){0,3}?)["']?\s+(?:profile|account)\b""", Flags);
+            """\b(?:select|choose|click|use|using|with|switch to|open|in|to)\s+(?:(?:on|my|the|a|Chrome)\s+)*["']?(?<name>(?!(?:and|then|select|click|use|that|this|google)\b)[\p{L}\d@.+_-]+(?: (?!(?:and|then|select|click|use|that|this|google)\b)[\p{L}\d@.+_-]+){0,3}?)["']?\s+(?:profile|account)\b""", Flags);
         if (!match.Success) match = Regex.Match(instruction,
-            """\b(?:profile|account)\s+(?:named |called )?["']?(?<name>[\p{L}\d_-]+)(?![\p{L}\d_-])""", Flags);
-        if (!match.Success) match = Regex.Match(instruction,
-            @"\bchrome\s+(?:and\s+)?(?:select|choose)\s+(?<name>[\p{L}\d_-]+(?: [\p{L}\d_-]+){0,3})[.!]?$", Flags);
-        string name = match.Groups["name"].Value;
-        if (name.Length is 0 or > 64 || Regex.IsMatch(name, @"\b(and|then|chrome|profile|account|in|on|with|for|select|search|click|use)\b", Flags))
+            """\b(?:profile|account)\s+(?:named |called )?["']?(?<name>[\p{L}\d@.+_-]+)(?![\p{L}\d@.+_-])""", Flags);
+        if (!match.Success && Regex.IsMatch(instruction, @"\bChrome\b", Flags)) match = Regex.Match(instruction,
+            @"\bchrome\s+(?:and\s+)?(?:select|choose)\s+(?<name>[\p{L}\d@.+_-]+(?: [\p{L}\d@.+_-]+){0,3})[.!]?$", Flags);
+        if (!match.Success && Regex.IsMatch(instruction, @"\bChrome\b", Flags)) match = Regex.Match(instruction,
+            @"\bchrome\s+in\s+(?<name>[\p{L}\d@.+_-]+(?: [\p{L}\d@.+_-]+){0,3}?)(?=\s+(?:and|https?:)|[.!]?$)", Flags);
+        string name = match.Groups["name"].Value.TrimEnd('.');
+        if (name.Length is 0 or > 128 || Regex.IsMatch(name, @"\b(and|then|chrome|profile|account|in|on|with|for|select|search|click|use|that|this|link|form|google)\b", Flags))
             return null;
         return name;
     }
 
-    internal static ChromeProfiles Read(string name, string? localState = null)
+    // Snapshot per operation. Never expose account identifiers as display names.
+    private sealed record Entry(ChromeProfiles Profile, string[] Aliases);
+
+    private static Entry[] Snapshot(string? localState)
     {
-        var missing = new ChromeProfiles(name, null, false);
         try
         {
             string path = localState ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Google", "Chrome", "User Data", "Local State");
             CommandCatalog.EnsureNoReparseSegments(path);
             using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if (file.Length is <= 0 or > 8 * 1024 * 1024) return missing;
+            if (file.Length is <= 0 or > 8 * 1024 * 1024) return [];
             using var document = JsonDocument.Parse(file);
             var profile = document.RootElement.GetProperty("profile");
-            var profiles = profile.GetProperty("info_cache").EnumerateObject()
-                .Where(e => ValidDirectory(e.Name)).ToArray();
-            bool Match(JsonProperty p, bool exact) => new[] { "name", "gaia_name" }.Any(key =>
-                p.Value.TryGetProperty(key, out var field) && field.ValueKind == JsonValueKind.String &&
-                field.GetString() is { } label && (exact ? label.Trim().Equals(name, StringComparison.OrdinalIgnoreCase)
-                    : Regex.IsMatch(label, @"\b" + Regex.Escape(name), Flags)));
-            var matches = profiles.Where(p => Match(p, true)).ToArray();
-            if (matches.Length == 0) matches = profiles.Where(p => Match(p, false)).ToArray();
-            if (matches.Length != 1) return missing;
-            string directory = matches[0].Name;
-            bool active = profile.TryGetProperty("last_used", out var used) && used.GetString() == directory ||
-                profile.TryGetProperty("last_active_profiles", out var list) && list.ValueKind == JsonValueKind.Array &&
-                list.EnumerateArray().Any(item => item.GetString() == directory);
-            return new(name, directory, active);
+            var entries = new List<Entry>();
+            foreach (var item in profile.GetProperty("info_cache").EnumerateObject())
+            {
+                if (!ValidDirectory(item.Name)) continue;
+                string[] fields = ["name", "gaia_name", "shortcut_name", "user_name"];
+                var aliases = fields.Select(k => item.Value.TryGetProperty(k, out var value) && value.ValueKind == JsonValueKind.String
+                    ? value.GetString()!.Trim() : "").Append(item.Name).Where(s => s.Length > 0).ToArray();
+                string label = aliases.First(s => !s.Contains('@') && !s.Contains("://") && !s.Any(char.IsControl) && s.Length <= 128);
+                bool active = profile.TryGetProperty("last_used", out var used) && used.ValueKind == JsonValueKind.String && used.GetString() == item.Name ||
+                    profile.TryGetProperty("last_active_profiles", out var list) && list.ValueKind == JsonValueKind.Array &&
+                    list.EnumerateArray().Any(v => v.ValueKind == JsonValueKind.String && v.GetString() == item.Name);
+                entries.Add(new(new(label, item.Name, active), aliases));
+            }
+            return entries.ToArray();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or
-            KeyNotFoundException or JsonException or RejectedRequest)
+            KeyNotFoundException or JsonException or RejectedRequest) { return []; }
+    }
+
+    internal static ChromeProfiles[] List(string? localState) => Snapshot(localState).Select(e => e.Profile).ToArray();
+
+    internal static ChromeProfiles Read(string name, string? localState = null)
+    {
+        var all = Snapshot(localState);
+        var matches = all.Where(e => e.Profile.Directory!.Equals(name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (matches.Length == 0) matches = all.Where(e => e.Aliases.Contains(name, StringComparer.OrdinalIgnoreCase)).ToArray();
+        if (matches.Length == 0 && !ValidDirectory(name))
         {
-            return missing;
+            var words = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            matches = all.Where(e => words.Length > 0 && e.Aliases.SkipLast(1).Any(label =>
+                words.All(word => label.Contains(word, StringComparison.OrdinalIgnoreCase)))).ToArray();
         }
+        return matches.Length == 1 ? matches[0].Profile : new(name, null, false);
     }
 
     internal static ApprovedApplicationEntry BindArgument(ApprovedApplicationEntry app, string directory)

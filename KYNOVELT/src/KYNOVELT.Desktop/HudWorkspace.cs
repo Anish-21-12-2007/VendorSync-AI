@@ -149,16 +149,20 @@ internal sealed partial class WorkspaceViewModel
     public bool InMemory => page == "Memory";
     public bool InSystemMonitor => page == "System monitor";
     public bool InApplicationSection => InProjects || InEditor || InWorkspaces || InTerminal;
-    public bool IsSpaciousPage => InComputerUse || InProjects || InEditor || InWorkspaces || InTerminal || InSettings;
+    public bool IsSpaciousPage => InComputerUse || InProjects || InEditor || InWorkspaces || InTerminal || InSettings || InBrowserAutopilot;
     public bool IsWorkbenchOpen => showWorkbench;
     public bool IsSidebarOpen { get => isSidebarOpen; set => Set(ref isSidebarOpen, value); }
     public int SettingsTabIndex { get => settingsTabIndex; set => Set(ref settingsTabIndex, Math.Clamp(value, 0, 4)); }
-    public bool HasConnectedModel => profile?.Connection != null && profile.Connection is not ChatGptConnection { CanGenerate: false };
+    public bool HasConnectedModel => (profile?.Connection != null && profile.Connection is not ChatGptConnection { CanGenerate: false }) || HindsightStandaloneEnabled;
     public string HeaderModelLabel => profile is { } p
         ? (p.Connection is ChatGptConnection { CanGenerate: false }
             ? $"{p.Config.Model} · Reconnect"
-            : p.Config.Model)
-        : "Connect AI";
+            : p.Saved.Kind == ProviderKind.Ollama
+                ? $"Ollama · {p.Config.Model}"
+                : p.Config.Model)
+        : HindsightStandaloneEnabled
+            ? (IsHindsightCloudActive ? "Hindsight Cloud" : "Hindsight Local")
+            : "Connect AI";
     public string HeaderTitle => InChat ? SelectedThread.Title : Page;
     public bool IsTaskRunningOrReview => busy || CanReview;
 
@@ -205,6 +209,8 @@ internal sealed partial class WorkspaceViewModel
     {
         get
         {
+            if (voiceListening && VoiceConversationEnabled)
+                return VoiceStateLabel == "Speaking" ? SpokenResponse : "";
             if (IsStreamingReply) return StreamingReplyText;
             if (VoiceConversationEnabled || string.IsNullOrWhiteSpace(SpokenResponse)) return LastModelReply() ?? "";
             return SpokenResponse;
@@ -721,18 +727,21 @@ internal sealed partial class WorkspaceViewModel
             {
                 voiceCoordinator?.SetMuted(value);
                 Changed(nameof(MicButtonLabel));
+                Changed(nameof(VoicePhase));
                 Changed(nameof(FloatingVoiceState));
                 Changed(nameof(ShowFloatingVoiceCaption));
             }
         }
     }
 
-    public string FloatingVoiceState => MicMuted ? "muted" : AiCoreState;
+    public string FloatingVoiceState => MicMuted ? "muted" :
+        VoiceModeActive && VoiceStateLabel is "Transcribing" or "Thinking" && !AwaitingVoiceApproval
+            ? VoiceStateLabel.ToLowerInvariant() : AiCoreState;
     private bool voiceSpeechDetected;
     public bool ShowFloatingVoiceCaption => !MicMuted &&
-        (voiceSpeechDetected || VoiceStateLabel == "Speaking");
+        (voiceSpeechDetected || VoiceStateLabel is "Speaking" or "Thinking" or "Transcribing");
     public string FloatingVoiceCaption => VoiceStateLabel == "Speaking" ? VoiceDisplayReply :
-        string.IsNullOrWhiteSpace(LiveTranscription) ? "Listening…" : LiveTranscription;
+        string.IsNullOrWhiteSpace(LiveTranscription) ? VoicePhase + "…" : LiveTranscription;
 
     internal Task StartCompanionVoiceAsync() =>
         voiceListening ? Task.CompletedTask : StartVoiceListeningAsync(authorizeConversation: true);
@@ -740,6 +749,12 @@ internal sealed partial class WorkspaceViewModel
     internal void ToggleCompanionMicrophone()
     {
         if (!CanUseVoiceControls) return;
+        if (!voiceListening && !voiceStopping)
+        {
+            MicMuted = false;
+            _ = StartCompanionVoiceAsync();
+            return;
+        }
         MicMuted = !MicMuted;
         if (MicMuted && (Busy || VoiceStateLabel == "Speaking")) InterruptActiveVoice();
         else if (!MicMuted && !voiceListening) _ = StartCompanionVoiceAsync();
@@ -760,13 +775,14 @@ internal sealed partial class WorkspaceViewModel
 
     public bool CanConfigureVoice => !closing && !stopped;
     public bool CanEnableVoiceConversation => CanUseVoiceControls && !VoiceDraftOnly &&
-        profile?.Connection is IAgentProvider and not ChatGptConnection { CanGenerate: false };
+        HasConnectedModel;
     public bool ShowVoiceDestinationCaption => CanEnableVoiceConversation && !IsVoiceListening;
 
     public string VoiceConversationDestination => VoiceDraftOnly
         ? "Voice transcripts stay in the draft."
         : profile?.Connection is IAgentProvider and not ChatGptConnection { CanGenerate: false }
             ? $"Start Listening sends transcripts{(IncludeContext ? " with recent turns from this conversation" : "")} to {MemoryToolDestination(profile)}."
+            : HindsightStandaloneEnabled ? "Voice uses Hindsight Cloud when connected and the Local Mirror otherwise."
             : "Connect a model for hands-free conversation.";
 
     public bool VoiceDraftOnly
@@ -797,8 +813,8 @@ internal sealed partial class WorkspaceViewModel
             if (!CanEnableVoiceConversation || VoiceConversationEnabled) return;
             voiceConversationThread = thread;
             voiceConversationProfile = profile;
-            voiceConversationConnection = profile!.Connection;
-            voiceConversationConfiguration = profile.Config;
+            voiceConversationConnection = profile?.Connection;
+            voiceConversationConfiguration = profile?.Config;
             voiceConversationEnabled = true;
             Changed(nameof(VoiceConversationEnabled));
             NotifyVoiceCaption();
@@ -809,7 +825,7 @@ internal sealed partial class WorkspaceViewModel
 
     private bool VoiceConversationMatchesSelection() =>
         ReferenceEquals(voiceConversationThread, thread) && ReferenceEquals(voiceConversationProfile, profile) &&
-        voiceConversationConnection != null && ReferenceEquals(voiceConversationConnection, profile?.Connection) &&
+        (HindsightStandaloneEnabled || voiceConversationConnection != null) && ReferenceEquals(voiceConversationConnection, profile?.Connection) &&
         Equals(voiceConversationConfiguration, profile?.Config);
 
     private void ClearVoiceConversationConsent(bool interrupt = true)
@@ -870,6 +886,11 @@ internal sealed partial class WorkspaceViewModel
     public string MicButtonLabel => MicMuted ? "Unmute mic" : "Mute mic";
     public string VoiceStatusSummary => voiceListening ? (VoiceConversationEnabled ? "Voice Conv" : $"Voice: {VoiceStateLabel}") : VoiceModeActive ? "Voice HUD" : "Voice Ready";
 
+    private string activeMicrophone = "Opening microphone...";
+    private double inputMeter;
+    public string ActiveMicrophone { get => activeMicrophone; private set => Set(ref activeMicrophone, value); }
+    public double InputMeter { get => inputMeter; private set => Set(ref inputMeter, value); }
+    public string VoicePhase => MicMuted ? "Muted" : VoiceStateLabel;
     public double AudioLevel
     {
         get => audioLevel;
@@ -888,6 +909,7 @@ internal sealed partial class WorkspaceViewModel
         {
             if (Set(ref voiceStateLabel, value ?? "Idle"))
             {
+                Changed(nameof(VoicePhase));
                 NotifyVoiceCaption();
                 Changed(nameof(AiCoreState));
                 Changed(nameof(AiCoreStateLabel));
@@ -1084,8 +1106,10 @@ internal sealed partial class WorkspaceViewModel
                 AppendHudLog("System", "WARN", $"Persistent memory/skills unavailable: {ex.Message}");
             }
         }
+        isProductionHindsight = isProductionStore;
+        InitializeHindsight(isProductionStore);
 
-        string voiceModelsRoot = isProductionStore
+        string voiceModelsRoot = isProductionStore || Environment.GetCommandLineArgs().Contains("--isolated-demo")
             ? VoiceModelManager.GetDefaultModelsRoot()
             : Path.Combine(Path.GetTempPath(), "KYNOVELT-voice-check-empty");
         voiceModelManager = new VoiceModelManager(voiceModelsRoot);
@@ -1178,8 +1202,8 @@ internal sealed partial class WorkspaceViewModel
 
         var audioReadiness = WindowsAudioDevices.CheckAudioDeviceReadiness();
         AppendHudLog("Voice", audioReadiness.IsReady ? "INFO" : "WARN", audioReadiness.DiagnosticSummary);
-        AddHudNotification("System Online", "VendorSync AI initialized with Ask Me security policy.", HudSeverity.Success);
-        AppendHudLog("System", "INFO", "VendorSync AI initialized.");
+        AddHudNotification("System Online", "KYNOVELT initialized with Hindsight memory.", HudSeverity.Success);
+        AppendHudLog("System", "INFO", "KYNOVELT initialized.");
 
         diagnosticsTimer = new DispatcherTimer(performanceController.Budget.MetricsPollInterval, DispatcherPriority.Background, (_, _) => SampleSystemMetrics(), ui);
         diagnosticsTimer.Stop();
@@ -1358,12 +1382,14 @@ internal sealed partial class WorkspaceViewModel
             ModelsRootDirectory: voiceModelManager?.RootDirectory,
             SpeechSpeed: (float)VoiceSpeed,
             Volume: (float)(VoiceVolume / 100.0),
-            AllowBargeIn: true,
+            AllowBargeIn: false,
+            SynthesisBackend: VoiceBackendKind.WindowsNative,
             VoiceId: voiceId,
             Speed: (float)VoiceSpeed,
             SpectrumBandCount: 32,
             RecognitionLanguage: behavior.RecognitionLanguage,
-            EnglishModel: PreferredEnglishModel, Vocabulary: VoiceVocabulary);
+            EnglishModel: PreferredEnglishModel, Vocabulary: VoiceVocabulary,
+            PreferLowLatencyCpu: profile?.Saved.Kind == ProviderKind.Ollama);
     }
 
     internal Func<VoiceSessionConfig, VoiceModelManager?, VoiceSessionCoordinator>? CompanionVoiceFactory { get; set; }
@@ -1382,7 +1408,15 @@ internal sealed partial class WorkspaceViewModel
         coordinator.StateChanged += (_, s) => DispatchUi(() =>
         {
             if (closing || stopped || !ReferenceEquals(voiceCoordinator, coordinator)) return;
+            if (s == VoiceSessionState.Transcribing || s == VoiceSessionState.Listening && VoiceConversationEnabled)
+            {
+                LiveTranscription = "";
+                SpokenResponse = "";
+            }
             VoiceStateLabel = s.ToString();
+            Changed(nameof(VoiceDisplayReply));
+            Changed(nameof(HasVoiceReply));
+            Changed(nameof(HasVoiceContent));
             if (s is VoiceSessionState.Idle or VoiceSessionState.Interrupted)
             {
                 AudioLevel = 0;
@@ -1391,7 +1425,11 @@ internal sealed partial class WorkspaceViewModel
         });
         coordinator.InputLevelChanged += (_, lvl) => DispatchUi(() =>
         {
-            if (CanUseVoiceControls && voiceListening && ReferenceEquals(voiceCoordinator, coordinator)) AudioLevel = lvl;
+            if (CanUseVoiceControls && voiceListening && ReferenceEquals(voiceCoordinator, coordinator))
+            {
+                InputMeter = Math.Clamp(lvl * 14, 0, 1);
+                if (VoiceStateLabel != "Speaking") AudioLevel = lvl;
+            }
         });
         coordinator.OutputLevelChanged += (_, lvl) => DispatchUi(() =>
         {
@@ -1411,6 +1449,7 @@ internal sealed partial class WorkspaceViewModel
         coordinator.TranscriptReady += (_, transcript) => DispatchUi(() =>
         {
             if (!CanUseVoiceControls || !ReferenceEquals(voiceCoordinator, coordinator)) return;
+            VoiceStateLabel = "Thinking";
             VoiceEmotionBadge = transcript.Emotion == VoiceEmotion.Unknown
                 ? "NEUTRAL"
                 : transcript.Emotion.ToString().ToUpperInvariant();
@@ -1427,7 +1466,8 @@ internal sealed partial class WorkspaceViewModel
         });
         coordinator.Faulted += (_, ex) => DispatchUi(() =>
         {
-            VoiceStateLabel = "Idle";
+            if (!ReferenceEquals(voiceCoordinator, coordinator)) return;
+            VoiceStateLabel = coordinator.IsListening ? "Listening" : "Idle";
             AppendHudLog("Voice", "WARN", $"Voice engine error: {ex.Message}");
         });
         voiceCoordinator = coordinator;
@@ -1457,6 +1497,8 @@ internal sealed partial class WorkspaceViewModel
     {
         if (!CanUseVoiceControls || voiceStopping || voiceCapture is not null || microphoneDiagnostic != null) return;
         var capture = new CancellationTokenSource();
+        LiveTranscription = "";
+        SpokenResponse = "";
         voiceCapture = capture;
         voiceListening = true;
         VoiceConversationEnabled = authorizeConversation && CanEnableVoiceConversation;
@@ -1475,30 +1517,36 @@ internal sealed partial class WorkspaceViewModel
                         VoiceSessionCoordinator.IsStopCommand(transcript.Text), capture.Token);
                     return null;
                 }
-                StageVoiceTranscript(transcript.Text);
-                VoiceEmotionBadge = transcript.Emotion == VoiceEmotion.Unknown
-                    ? "NEUTRAL"
-                    : transcript.Emotion.ToString().ToUpperInvariant();
-                VoiceLanguageBadge = string.IsNullOrWhiteSpace(transcript.Language)
-                    ? "AUTO"
-                    : transcript.Language.ToUpperInvariant();
-                if (VoiceConversationEnabled)
-                    return await SubmitVoiceTranscriptAsync(transcript.Text, ct,
-                        (sentence, token) => _ = coordinator.SpeakQueuedAsync(sentence, token));
-                return null;
+                return await HandleRecognizedVoiceAsync(coordinator, transcript, ct);
             }, DispatcherPriority.Normal, ct).Task.Unwrap(), capture.Token);
             if (ReferenceEquals(voiceCapture, capture))
-                AppendHudLog("Voice", "INFO", $"Listening via {coordinator.ActiveRecognitionBackendName}.");
+            {
+                ActiveMicrophone = coordinator.MicrophoneName;
+                AppendHudLog("Voice", "INFO", $"Listening on {SecretGuard.Redact(ActiveMicrophone)} via {coordinator.ActiveRecognitionBackendName}.");
+            }
         }
         catch (OperationCanceledException) when (!ReferenceEquals(voiceCapture, capture)) { }
         catch (Exception ex)
         {
             if (!ReferenceEquals(voiceCapture, capture)) return;
             await StopVoiceCaptureAsync(clearDraft: false);
+            ActiveMicrophone = "Check Windows microphone access";
             VoiceStateLabel = "Unavailable";
             AppendHudLog("Voice", "WARN", $"Microphone start failed: {ex.Message}");
             Feedback = $"Voice microphone could not start: {ex.Message}";
         }
+    }
+
+    private async Task<string?> HandleRecognizedVoiceAsync(VoiceSessionCoordinator coordinator,
+        SenseVoiceTranscript transcript, CancellationToken token)
+    {
+        StageVoiceTranscript(transcript.Text);
+        VoiceEmotionBadge = transcript.Emotion == VoiceEmotion.Unknown ? "NEUTRAL" : transcript.Emotion.ToString().ToUpperInvariant();
+        VoiceLanguageBadge = string.IsNullOrWhiteSpace(transcript.Language) ? "AUTO" : transcript.Language.ToUpperInvariant();
+        if (!VoiceConversationEnabled) return null;
+        // Return the complete local reply to the coordinator so playback is awaited
+        // even when the last token ends exactly on a sentence boundary.
+        return await SubmitVoiceTranscriptAsync(transcript.Text, token);
     }
 
     private async Task HandleSpeechDuringExecutionAsync(VoiceSessionCoordinator coordinator, object executionId,
@@ -1541,11 +1589,12 @@ internal sealed partial class WorkspaceViewModel
         Action<string, CancellationToken>? enqueueSpeech = null)
     {
         if (!VoiceConversationEnabled || !CanEnableVoiceConversation || MicMuted || !Editable || paused ||
-            ct.IsCancellationRequested || profile is not { } selected)
+            ct.IsCancellationRequested)
             return null;
+        var selected = HindsightStandaloneEnabled ? null : profile;
         string trimmed = SenseVoiceTagParser.Parse(text).Text;
         if (string.IsNullOrWhiteSpace(trimmed) || trimmed.Length > 4_000 ||
-            ContainsSessionSecret(trimmed) || EntryContent.LooksSecret(trimmed))
+            ContainsSessionSecret(trimmed) || SecretGuard.ContainsSecretPattern(trimmed) || EntryContent.LooksSecret(trimmed))
             return null;
 
         var conversation = thread;
@@ -1587,7 +1636,7 @@ internal sealed partial class WorkspaceViewModel
                 onReplySnapshot: enqueueSpeech == null || InWorkMode || fromCompanion ? null : SpeakCompletedSentences));
             if (turn.IsCancellationRequested || !VoiceConversationEnabled || !AutoSpeakReplies) return null;
             var reply = conversation.Messages.Skip(beforeCount)
-                .LastOrDefault(m => m.Run == null && (m.Author == "VendorSync AI" || m.Author.EndsWith(" · model", StringComparison.Ordinal)))?.Text;
+                .LastOrDefault(m => m.Run == null && m.IsAssistant)?.Text;
             if (string.IsNullOrWhiteSpace(reply) || reply.Length > 8_000 || ContainsSessionSecret(reply) ||
                 EntryContent.LooksSecret(reply))
                 return null;
@@ -1677,6 +1726,7 @@ internal sealed partial class WorkspaceViewModel
         voiceListening = false;
         voiceStopping = true;
         VoiceStateLabel = "Idle";
+        InputMeter = 0;
         NotifyVoiceCapture();
         try
         {
@@ -2138,6 +2188,7 @@ internal sealed partial class WorkspaceViewModel
 
     internal void AppendHudLog(string category, string level, string message)
     {
+        message = SecretGuard.Redact(message);
         if (ContainsSessionSecret(message))
             message = "[REDACTED SECRET CONTENT]";
         var entry = new HudLogEntry(DateTime.Now.ToString("HH:mm:ss"), category, level, message);
@@ -2234,7 +2285,7 @@ internal sealed partial class WorkspaceViewModel
         {
             if (memoryStore != null)
             {
-                var saved = memoryStore.Add(cat, key, content);
+                var saved = memoryStore.Add(cat, key, content, tags: ["conversation_id:" + thread.Session.Id]);
                 MemoryEntries.Insert(0, ToHudMemoryView(saved));
             }
             else
@@ -2249,9 +2300,10 @@ internal sealed partial class WorkspaceViewModel
                     UpdatedAtText = DateTime.Now.ToString("HH:mm")
                 });
             }
+            AddHindsightRuleFromMemoryView();
             NewMemoryKey = "";
             NewMemoryContent = "";
-            AppendHudLog("System", "INFO", $"Added non-secret memory '{key}'.");
+            AppendHudLog("System", "INFO", "Added a memory.");
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
@@ -2265,7 +2317,10 @@ internal sealed partial class WorkspaceViewModel
         if (memoryStore != null && Guid.TryParse(item.Id, out var id))
             memoryStore.Delete(id);
         MemoryEntries.Remove(item);
-        AppendHudLog("System", "INFO", $"Removed memory '{item.Key}'.");
+        var linked = hindsightClient?.GetCachedItems().FirstOrDefault(i => i.Value == item.Content &&
+            (i.Key == HindsightClient.MemoryKey(item.Key) || i.Key == "user_name" && item.Key.Contains("name", StringComparison.OrdinalIgnoreCase)));
+        if (linked != null) MemoryDeletion = RemoveMemoryAsync(linked);
+        AppendHudLog("System", "INFO", "Removed a memory.");
     }
 
     internal void AttachStoresForTest(MemoryStore memory, SkillStore skills)
@@ -2450,5 +2505,6 @@ internal sealed partial class WorkspaceViewModel
         objectiveHub = null;
         systemMetricsService?.Dispose();
         systemMetricsService = null;
+        DisposeHindsight();
     }
 }

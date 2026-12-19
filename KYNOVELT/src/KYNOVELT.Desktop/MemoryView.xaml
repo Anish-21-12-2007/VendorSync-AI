@@ -3,10 +3,36 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24,18" MaxWidth="1040">
-            <TextBlock Text="PERSISTENT MEMORY &amp; LEARNED SKILLS" Style="{StaticResource HudHeaderTag}" />
-            <TextBlock Text="Memory &amp; Skills" Style="{StaticResource Heading}" Margin="0,2,0,0" />
-            <TextBlock Text="Non-secret user preferences, project facts, mistake notes, and reusable learned workflow skills. Credentials and API keys are never stored here."
-                       Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,14" />
+            <DockPanel Margin="0,0,0,14">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Padding="11,5" Margin="0,0,8,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Setter Property="Fill" Value="{DynamicResource HudWarning}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsHindsightCloudActive}" Value="True">
+                                                <Setter Property="Fill" Value="{DynamicResource HudOnline}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding HindsightModeLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Button Content="Clear All Memory" Click="ClearHindsight" Style="{StaticResource Action}" Margin="0,0,8,0" IsEnabled="{Binding Editable}" />
+                    <Button Content="Upload Document" Click="UploadDocument" Style="{StaticResource Primary}" Margin="0,0,8,0" />
+                    <Button Content="Test Cloud" Command="{Binding TestHindsightConnectionCommand}" Style="{StaticResource Action}" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Text="VENDORSYNC · MEMORY &amp; RULES" Style="{StaticResource HudHeaderTag}" />
+                    <TextBlock Text="Memory &amp; Rules" Style="{StaticResource Heading}" Margin="0,2,0,0" />
+                    <TextBlock Text="{Binding HindsightLastStatus, TargetNullValue='Persistent identity, uploaded documents, enterprise rules, and form preferences across sessions. Credentials are never stored here.'}"
+                               Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
 
             <!-- Add & Search Memory -->
             <Border Style="{StaticResource HudGlowCard}" Margin="0,0,0,14">
@@ -143,6 +169,67 @@
                                             </DockPanel>
                                             <TextBlock Text="{Binding Summary}" FontSize="12" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0" />
                                             <TextBlock Text="{Binding LastUsedText,StringFormat='Last used: {0}'}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Muted}" Margin="0,4,0,0" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- Hindsight Cloud Memories & Live Activity -->
+            <Grid Margin="0,14,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.2*" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Style="{StaticResource HudCard}">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,8">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding HindsightBankId}" FontFamily="Consolas" FontSize="11" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                            <TextBlock Text="HINDSIGHT &amp; LOCAL MIRROR" Style="{StaticResource HudHeaderTag}" VerticalAlignment="Center" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding HindsightMemories}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Padding="10,8" Margin="0,0,0,6">
+                                        <StackPanel>
+                                            <WrapPanel>
+                                                <Border Style="{StaticResource HudPill}" Background="{DynamicResource HudCyanWash}" Padding="6,1" Margin="0,0,6,0">
+                                                    <TextBlock Text="{Binding Layer}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource Accent}" />
+                                                </Border>
+                                                <Button Content="Delete" Click="DeleteHindsight" Style="{StaticResource Action}" Padding="6,2" Margin="0,0,6,0" />
+                                                <TextBlock Text="{Binding Key}" FontWeight="SemiBold" Margin="0,0,8,0" />
+                                                <TextBlock Text="{Binding Source}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource HudOnline}" VerticalAlignment="Center" />
+                                            </WrapPanel>
+                                            <TextBlock Text="{Binding Content}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12.5" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+                <Border Grid.Column="2" Style="{StaticResource HudCard}">
+                    <StackPanel>
+                        <TextBlock Text="HINDSIGHT LIVE ACTIVITY (RECALL / REFLECT / RETAIN)" Style="{StaticResource HudHeaderTag}" Margin="0,0,0,8" />
+                        <ItemsControl ItemsSource="{Binding HindsightEvents}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Padding="9,7" Margin="0,0,0,6">
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Source}" FontFamily="Consolas" FontSize="10" Foreground="{DynamicResource HudOnline}" />
+                                                <TextBlock FontFamily="Consolas" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Accent}">
+                                                    <Run Text="{Binding Operation, Mode=OneWay}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding Layer, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding QueryOrContent}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                            <TextBlock Text="{Binding ResultSummary}" FontSize="11.5" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,2,0,0" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

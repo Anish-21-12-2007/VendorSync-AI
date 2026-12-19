@@ -127,7 +127,7 @@
                                 </ControlTemplate>
                             </TextBox.Template>
                         </TextBox>
-                        <TextBlock Margin="2,0,0,0" VerticalAlignment="Center" FontSize="15"
+                        <TextBlock x:Name="TaskHint" Margin="2,0,0,0" VerticalAlignment="Center" FontSize="15"
                                    IsHitTestVisible="False" Foreground="#B2C7DC" TextTrimming="CharacterEllipsis">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
@@ -142,6 +142,10 @@
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding CanEditTaskMessage}" Value="False">
                                             <Setter Property="Text" Value="VendorSync AI" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding VoiceModeActive}" Value="True">
+                                            <Setter Property="Text" Value="{Binding VoicePhase}" />
+                                            <Setter Property="Foreground" Value="#75DEFF" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -187,7 +191,7 @@
                                 <TextBlock Style="{StaticResource Glyph}" Text="&#xE70D;" Foreground="#A0B9D1" FontSize="9" Margin="6,0,0,0" />
                             </StackPanel>
                         </Button>
-                        <Button Style="{StaticResource CapsuleIcon}" Command="{Binding ToggleVoiceModeCommand}"
+                        <Button x:Name="VoiceEntry" Style="{StaticResource CapsuleIcon}" Command="{Binding ToggleVoiceModeCommand}"
                                 ToolTip="Switch to Voice Mode" AutomationProperties.Name="Quick voice toggle">
                             <Path Data="M1,7 V11 M5,4 V14 M9,1 V17 M13,5 V13 M17,7 V11" Stroke="#83DEFF"
                                   StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />

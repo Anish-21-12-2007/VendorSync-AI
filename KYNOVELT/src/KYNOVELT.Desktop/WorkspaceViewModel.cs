@@ -15,7 +15,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
     private readonly Dispatcher ui;
     private readonly CliSession cliSession = new();
     internal AuthorizedWorkspace? DeveloperHomeOverride { get; init; }
-    internal string? ChromeLocalState { get; init; }
+    internal string? ChromeLocalState { get; set; }
     internal Func<string, string>? UserFolderResolver { get; init; }
     internal string PicturesDirectory { get; init; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Pictures");
@@ -99,7 +99,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
         SubmitWork = new(() => _ = SubmitBarAsync(), () => CanSubmitBar);
         OpenFullWorkspace = new(() => { if (CanReview) RestoreForApprovalReview(); else RestoreRequested?.Invoke(); }, () => !closing);
         ToggleInspector = new(() => { if (pending == null) { inspector = !inspector; Refresh(); } });
-        Send = new(() => _ = SubmitComposerAsync(), () => CanSteer ? !string.IsNullOrWhiteSpace(Input) : InWorkMode ? CanRunWork(Input) : CanSend);
+        Send = new(() => _ = SubmitComposerAsync(), () => CanSteer ? !string.IsNullOrWhiteSpace(Input) : HindsightStandaloneEnabled ? CanSend : InWorkMode ? CanRunWork(Input) : CanSend);
         ProgressReport = new(ShowActiveProgress, () => thread.Session.Active != null);
         Cancel = new(CancelCurrent, () => busy);
         Emergency = new(EmergencyStop, () => !stopped && !closing);
@@ -176,11 +176,13 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
     public bool NeedsProvider => profile?.Connection == null;
     public bool Configured => profile != null;
     public bool NoProfile => profile == null;
-    public bool CanSend => InChat && Editable && !paused && !stopped && profile?.Connection != null &&
+    public bool CanSend => InChat && Editable && !paused && !stopped &&
+        (profile?.Connection != null || HindsightStandaloneEnabled) &&
         (!graphicalIntent || CanBeginGraphicalObjective) &&
         (!calculatorIntent || CanStartCalculator) &&
         (!visionIntent || (desktopVision == null ? CanBeginVisionObjective : CanReviewDesktopImage)) &&
-        profile.Connection is not ChatGptConnection { CanGenerate: false } && !string.IsNullOrWhiteSpace(input);
+        (profile?.Connection is not ChatGptConnection { CanGenerate: false } || HindsightStandaloneEnabled) &&
+        !string.IsNullOrWhiteSpace(input);
     public bool CanReview => pending != null && !reviewToken.IsCancellationRequested && !stopped;
     public string PendingReviewSummary
     {
@@ -239,7 +241,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
     }).Task;
     public string ConnectionState => profile?.Connection is ChatGptConnection plan ? plan.StateLabel : profile?.Status ?? "Not configured";
     public string ModeLabel => Label(mode);
-    public bool ShowConnectBanner => NeedsProvider && !InWorkMode;
+    public bool ShowConnectBanner => NeedsProvider && !InWorkMode && !HindsightStandaloneEnabled;
     public bool ShowChatConnect => ShowConnectBanner && !IsSigningInChatGpt;
     public bool ShowSendButton => !Busy;
     public bool ShowComposerStop => Busy && !IsSigningInChatGpt;
@@ -293,6 +295,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
             thread.Draft = input;
             thread.BarDraft = BarInput;
             ReleaseConversationGrants();
+            activeChatFormSession = null;
             thread = value; Input = value.Draft; BarInput = value.BarDraft; inspected = value.Runs.LastOrDefault();
             Navigate(InWorkMode ? "Work" : "Conversation");
         }
@@ -394,7 +397,21 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
     {
         if (CanSteer) return SubmitRevision(Input, fromBar: false);
         if (InWorkMode && Input.TrimStart().StartsWith('/')) return SubmitLocalCommand(Input);
-        if (InWorkMode && !WorkConversationReady) return Task.CompletedTask;
+        if (InWorkMode && !WorkConversationReady && !HindsightStandaloneEnabled) return Task.CompletedTask;
+        if ((profile?.Connection == null || profile.Connection is ChatGptConnection { CanGenerate: false }) && HindsightStandaloneEnabled)
+        {
+            if (paused)
+            {
+                Feedback = "New objectives are paused. Resume availability to submit requests.";
+                return Task.CompletedTask;
+            }
+            if (!CanSend) return Task.CompletedTask;
+            if (ContainsSessionSecret(input) || SecretGuard.ContainsSecretPattern(input))
+            {
+                Input = ""; Feedback = "Input contained a session credential and was discarded."; return Task.CompletedTask;
+            }
+            return operation = RunConversationAsync(null, input.Trim(), InWorkMode, conversationOnly: true, fromBar: false);
+        }
         return SubmitAsync(conversationOnly: !WorkProviderReady);
     }
 
@@ -407,14 +424,14 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
             return Task.CompletedTask;
         }
         if (!CanSend) return Task.CompletedTask;
-        if (ContainsSessionSecret(input))
+        if (ContainsSessionSecret(input) || SecretGuard.ContainsSecretPattern(input))
         {
             Input = ""; Feedback = "Input contained a session credential and was discarded."; return Task.CompletedTask;
         }
         return operation = RunConversationAsync(profile!, input.Trim(), InWorkMode, conversationOnly, fromBar: false);
     }
 
-    private async Task RunAsync(SessionProfile selected, string instruction, bool work, bool conversationOnly, bool fromBar,
+    private async Task RunAsync(SessionProfile? selected, string instruction, bool work, bool conversationOnly, bool fromBar,
         string requestText, RunItem run, Lazy<Workspace> workspace, bool clearComposerDraft = true,
         bool preserveComposer = false, CancellationToken requestCancellation = default, Action<int, string>? onReplySnapshot = null)
     {
@@ -439,12 +456,12 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
         activeGraphicalWork = isVision;
         dedicatedGraphicalWork = isVision;
         StreamingReplyText = "";
-        Begin(isVision ? "Capturing visual observation" : "Requesting provider", requestCancellation);
+        Begin(isVision ? "Capturing visual observation" : selected == null ? "Recalling Hindsight memory" : "Requesting provider", requestCancellation);
         var token = cancel!.Token;
         VisionObservation? observation = null;
         VisionSequence? imageReview = null;
         int visionTurns = allowVisionFollowUp ? 2 : 1;
-        if (visionTarget != null)
+        if (visionTarget != null && selected != null)
         {
             try
             {
@@ -474,9 +491,85 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
             if (clearComposerDraft && !fromBar) Input = "";
             page = work ? "Work" : "Conversation";
         }
-        if (Empty) thread.Title = instruction.Length <= 32 ? instruction : instruction[..32] + "…";
+        if (Empty) thread.Title = run.Title.Length <= 32 ? run.Title : run.Title[..32] + "…";
+        if (TryExtractUrl(instruction, out string rawSessionUrl))
+            thread.RecordUrl(rawSessionUrl, IsFormAutopilotRequest(instruction) || rawSessionUrl.Contains("docs.google.com/forms", StringComparison.OrdinalIgnoreCase));
         int userMessage = thread.Messages.Count;
-        thread.Messages.Add(new("You", instruction));
+        thread.Messages.Add(new("You", rawSessionUrl.Length > 0 ? instruction.Replace(rawSessionUrl, "[private link]", StringComparison.Ordinal) : instruction));
+
+        // Hindsight-first fast-path (greetings, Chrome profile preference, Open Chrome, Form Autopilot, and offline/no-LLM Hindsight Reflect).
+        if (!isVision && hindsightClient != null)
+        {
+            try
+            {
+                string? directReply = await TryExecuteHindsightChatTurnAsync(instruction, run, token);
+                if (directReply != null)
+                {
+                    bool verified = run.Steps.All(s => s.State != "Unverified");
+                    run.State = verified ? ExecutionStatus.Verified.ToString() : "Unverified";
+                    run.ObjectiveStatus = verified ? ObjectiveState.Completed : ObjectiveState.Failed;
+                    run.Detail = !verified ? run.Steps.First(s => s.State == "Unverified").Detail : run.Steps.Count > 0
+                        ? $"{run.Steps.Count} Hindsight / Chrome step(s) verified."
+                        : "Answered via Hindsight memory.";
+                    run.Finished = DateTimeOffset.UtcNow;
+                    thread.Messages[userMessage] = thread.Messages[userMessage] with { ContextRole = ConversationRole.User };
+                    if (run.Steps.Count > 0)
+                    {
+                        thread.Messages.Add(new("Execution · " + run.DisplayState, run.Detail)
+                        {
+                            Run = run,
+                            ContextRole = null
+                        });
+                    }
+                    bool localObservation = ScreenRequest(instruction) || run.Steps.Any(s => s.Name == "chrome.list_profiles");
+                    thread.Messages.Add(new("KYNOVELT", directReply)
+                    {
+                        ContextRole = localObservation ? null : ConversationRole.Assistant,
+                        ContextSummary = localObservation ? null : directReply
+                    });
+                    inspected = run;
+                    Runs.Insert(0, run);
+                    thread.Runs.Add(run);
+                    if (memoryStore != null) RefreshMemoryAndSkills();
+                    WriteLocal(Snapshot());
+                    End();
+                    return;
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                run.ObjectiveStatus = ObjectiveState.Cancelled;
+                run.State = "Cancelled";
+                run.Detail = "Task cancelled before completion.";
+                run.Finished = DateTimeOffset.UtcNow;
+                thread.Messages.Add(new("Execution · Cancelled", run.Detail) { Run = run });
+                thread.Messages.Add(new("KYNOVELT", "Stopped."));
+                End();
+                return;
+            }
+            catch (Exception ex)
+            {
+                run.ObjectiveStatus = ObjectiveState.Failed;
+                run.State = "Failed";
+                run.Detail = ex is RejectedRequest ? SecretGuard.Redact(ex.Message) : "Could not complete this memory or browser action.";
+                run.Finished = DateTimeOffset.UtcNow;
+                Feedback = run.Detail;
+                thread.Messages.Add(new("Execution · Failed", run.Detail) { Run = run });
+                thread.Messages.Add(new("KYNOVELT", run.Detail));
+                End();
+                return;
+            }
+        }
+        if (selected == null)
+        {
+            run.ObjectiveStatus = ObjectiveState.Failed;
+            run.State = "Failed";
+            run.Detail = "Connect an AI provider in Settings or enable Hindsight Cloud.";
+            run.Finished = DateTimeOffset.UtcNow;
+            thread.Messages.Add(new("KYNOVELT", run.Detail));
+            End();
+            return;
+        }
         bool multiStep = selected.Connection is IAgentProvider;
         AuthorizedWorkspace? taskWorkspace = null;
         if (multiStep && !conversationOnly && !isVision)
@@ -528,10 +621,14 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
         }
         else if (multiStep)
         {
+            bool localOllama = selected.Saved.Kind == ProviderKind.Ollama;
             var registries = new List<IToolRegistry>();
-            bool automaticTargets = automaticAppDiscovery != null && ComputerUseEnabled && CompanionDesktopAvailable;
+            if (isProductionHindsight && hindsightClient != null && selected.Config.Capabilities.NativeFunctions)
+                registries.Add(new HindsightTools(this));
+            bool compactOllamaMode = localOllama && !work && !graphicalIntent && !calculatorIntent && !isVision && isProductionHindsight && hindsightClient != null;
+            bool automaticTargets = !compactOllamaMode && automaticAppDiscovery != null && ComputerUseEnabled && CompanionDesktopAvailable;
             generalDesktop = automaticTargets;
-            bool allowDesktopWindows = ComputerUseEnabled && !sessionGraphicalRestricted &&
+            bool allowDesktopWindows = !compactOllamaMode && ComputerUseEnabled && !sessionGraphicalRestricted &&
                 windowProfile == selected && HasEnrolledWindows &&
                 (ForegroundGraphics || (presentationState == WindowPresentationState.Minimized && fromBar));
             if (allowDesktopWindows)
@@ -546,9 +643,9 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
                     ContainsSessionSecret, ActiveWorkspace, ShowForegroundAttentionAsync, capabilities, automaticTargets, allowRoutineFullAccess)
                 {
                     ChromeLocalState = ChromeLocalState,
-                    RequestedChromeProfile = allowRoutineFullAccess ? ChromeProfiles.RequestedName(instruction) : null
+                    RequestedChromeProfile = allowRoutineFullAccess ? (ChromeProfiles.RequestedName(instruction) ?? cachedPreferredChromeProfile) : null
                 } : null;
-            DesktopWindowNavigation? windowNavigation = automaticAppDiscovery == null ? null :
+            DesktopWindowNavigation? windowNavigation = compactOllamaMode || automaticAppDiscovery == null ? null :
                 new(desktop, graphicalWorker, applicationCatalog, ContainsSessionSecret, applicationDiscovery, instruction);
             activeDesktopOperations = desktop;
             bool allowVisionTurn = selected.Config.Capabilities is { Vision: true, NativeFunctions: true } && desktop != null;
@@ -590,7 +687,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
                 if (allowVisionTurn)
                     turnVisionReviewTool = coordinateTools.CreateImageReviewTool();
             }
-            if (mode == PermissionMode.FullAccess && ComputerUseEnabled && CompanionDesktopAvailable && capabilities.CanType)
+            if (!compactOllamaMode && mode == PermissionMode.FullAccess && ComputerUseEnabled && CompanionDesktopAvailable && capabilities.CanType)
             {
                 registries.Add(new RegisteredTools((DesktopGlobalHotkey.Definition, () => new DesktopGlobalHotkey(
                     () => mode == PermissionMode.FullAccess && ComputerUseEnabled && !stopped &&
@@ -599,7 +696,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
                     (modifiers, key, revalidate, before, ct) =>
                         DesktopCoordinateInput.SendShortcutPress(modifiers, key, false, revalidate, before, ct)))));
             }
-            if (scope != null)
+            if (!compactOllamaMode && scope != null)
             {
                 bool userRoot = scope.UserFolder != null || scope.IsProfileRoot;
                 if (userRoot)
@@ -635,7 +732,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
 
             // Native CLI and physical desktop capabilities coexist in this task. Read-only
             // and dedicated practice sessions never acquire shell or write authority.
-            if (!readOnlyCompanion && !graphicalIntent && !calculatorIntent && !isVision &&
+            if (!compactOllamaMode && !readOnlyCompanion && !graphicalIntent && !calculatorIntent && !isVision &&
                 (automaticAppDiscovery != null || AllowTerminalExecution) && (allowRoutineFullAccess || scope != null))
             {
                 var primary = allowRoutineFullAccess ? ActiveWorkspace : scope;
@@ -655,7 +752,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
             }
             string? terminalScope = null;
             string applicationScope = "applications://approved";
-            bool hasTerminalOrApp = AllowTerminalExecution || AllowApplicationControl || windowNavigation != null;
+            bool hasTerminalOrApp = !compactOllamaMode && (AllowTerminalExecution || AllowApplicationControl || windowNavigation != null);
             if (hasTerminalOrApp)
             {
                 terminalScope = scope?.Root ?? workspace.Value.Root;
@@ -744,6 +841,10 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
                 : composed;
             var grants = tools.Declarations.Select(schema => new ScopeGrant(
                 schema.Name,
+                schema.Name.StartsWith("hindsight.", StringComparison.Ordinal)
+                    ? HindsightTools.MemoryScope :
+                schema.Name.StartsWith("chrome.", StringComparison.Ordinal)
+                    ? HindsightTools.BrowserScope :
                 schema.Name.StartsWith("cli.", StringComparison.Ordinal) || schema.Name.StartsWith("fs.", StringComparison.Ordinal)
                     ? developer!.Scope :
                 schema.Name == DesktopGlobalHotkey.Name ? DesktopGlobalHotkey.Scope :
@@ -786,9 +887,10 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
             work && (!generalDesktop || ExtendedWorkBudget) ? WorkExecutionBudget :
             generalDesktop ? DesktopExecutionBudget :
             multiStep ? ExecutionTask.AgentBudget : ExecutionBudget.Default;
-        using var task = new ExecutionTask(tools, observedPolicy, this, taskBudget, taskId: run.Id,
+        ExecutionTask CreateTask() => new(tools, observedPolicy, this, taskBudget, taskId: run.Id,
             prepareAuthorizedTool: generalDesktop && mode == PermissionMode.FullAccess && YieldDesktopRequested != null
                 ? PrepareDesktopAsync : null);
+        var task = CreateTask();
         execution = task;
         inspected = run;
         if (isGraphical) lastGraphicalRun = run;
@@ -796,160 +898,206 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
         int visualResponses = 0;
         try
         {
-            var provider = new GuardedProvider(selected.Connection!, Profiles.ToArray(), ChatGptAccounts.ToArray(), () => Interlocked.Increment(ref visualResponses));
-            AgentOutcome outcome;
-            int effectiveMaxTurns = work ? WorkAgentLimits.MaxTurns : AgentLimits.Default.MaxTurns;
-            if (multiStep)
+            async Task<AgentOutcome> ExecuteAttemptAsync(SessionProfile activeSelected, ExecutionTask activeTask)
             {
-                string agentObjective = observation?.Objective(instruction) ?? requestText;
-                if (scope?.UserFolder is { } folder)
-                    agentObjective += $"\n\nThe real Windows user folder {folder} is the authorized root for this task. " +
-                        "Use directory_create with a relative path or fs_mkdir with the user folder prefix. For directory_list use . for the root. " +
-                        "Use objective_verify for directory_create or text checks. For compound developer tasks use fs and cli tools with explicit folder paths.";
-                ToolRequest? contextRequest = null;
-                if (contextReview != null && scope != null)
+                var provider = new GuardedProvider(activeSelected.Connection!, Profiles.ToArray(), ChatGptAccounts.ToArray(), () => Interlocked.Increment(ref visualResponses));
+                AgentOutcome attemptOutcome;
+                int effectiveMaxTurns = work ? WorkAgentLimits.MaxTurns : AgentLimits.Default.MaxTurns;
+                if (multiStep)
                 {
-                    var contextSnapshot = await BuildSelectedProjectContextAsync(scope, selected.Config.Destination.AbsoluteUri, token);
-                    if (contextSnapshot != null)
+                    string agentObjective = observation?.Objective(instruction) ?? requestText;
+                    if (imageReview == null && hindsightClient != null)
+                        agentObjective = await EnrichObjectiveWithHindsightAsync(agentObjective, run, token);
+                    if (scope?.UserFolder is { } folder)
+                        agentObjective += $"\n\nThe real Windows user folder {folder} is the authorized root for this task. " +
+                            "Use directory_create with a relative path or fs_mkdir with the user folder prefix. For directory_list use . for the root. " +
+                            "Use objective_verify for directory_create or text checks. For compound developer tasks use fs and cli tools with explicit folder paths.";
+                    ToolRequest? contextRequest = null;
+                    if (contextReview != null && scope != null)
                     {
-                        if (!string.Equals(contextSnapshot.ApprovedDestination, selected.Config.Destination.AbsoluteUri, StringComparison.Ordinal) ||
-                            contextSnapshot.Items.Any(i => ContainsSessionSecret(i.Content)))
+                        var contextSnapshot = await BuildSelectedProjectContextAsync(scope, activeSelected.Config.Destination.AbsoluteUri, token);
+                        if (contextSnapshot != null)
                         {
-                            throw new ProviderFailure("Selected project context failed destination or credential safety validation.");
+                            if (!string.Equals(contextSnapshot.ApprovedDestination, activeSelected.Config.Destination.AbsoluteUri, StringComparison.Ordinal) ||
+                                contextSnapshot.Items.Any(i => ContainsSessionSecret(i.Content)))
+                            {
+                                throw new ProviderFailure("Selected project context failed destination or credential safety validation.");
+                            }
+                            agentObjective = FormatBoundedProjectContextObjective(contextSnapshot, agentObjective);
+                            if (contextSnapshot.Items.Count != 0) contextRequest = contextReview.Bind(agentObjective);
                         }
-                        agentObjective = FormatBoundedProjectContextObjective(contextSnapshot, agentObjective);
-                        if (contextSnapshot.Items.Count != 0) contextRequest = contextReview.Bind(agentObjective);
                     }
-                }
-                Func<AgentRequest, CancellationToken, Task<ApprovedAgentImage?>>? turnImageReview = null;
-                if (coordinateTools != null && turnVisionReviewTool != null)
-                {
-                    turnImageReview = coordinateTools.CreateTurnImageReview(
-                        turnVisionReviewTool,
-                        observedPolicy,
-                        this,
-                        taskBudget.ApprovalWindow,
-                        DateTimeOffset.UtcNow + taskBudget.Duration,
-                        selected.Config.ImageRoute,
-                        selected.Saved.Id,
-                        selected.DisplayName,
-                        agentObjective,
-                        onObservationPreview: staged => HandleTurnVisionPreview(task, staged, token),
-                        onActionRecorded: action => HandleTurnVisionAction(task, run, scope, action));
-                }
-                var effectiveLimits = imageReview != null ? new AgentLimits(visionTurns, visionTurns, 1, 64 * 1024, 32 * 1024) :
-                    pureCalculator ? new AgentLimits(MaxTurns: 2, MaxActions: 1, MaxFailures: 1) :
-                    developer != null ? UnifiedAgentLimits :
-                    generalDesktop ? DesktopAgentLimits : work ? WorkAgentLimits : AgentLimits.Default;
-                effectiveMaxTurns = effectiveLimits.MaxTurns;
-                var progress = new Progress<AgentProgress>(p =>
-                {
-                    if (execution != task || stopped || token.IsCancellationRequested) return;
-                    objectiveHub?.ReportTaskProgress(run.Id, run.Title, p, AgentRoleKind.Orchestrator, effectiveLimits.MaxTurns);
-                    if (p.Action is { } action)
+                    Func<AgentRequest, CancellationToken, Task<ApprovedAgentImage?>>? turnImageReview = null;
+                    if (coordinateTools != null && turnVisionReviewTool != null)
                     {
-                        liveChatTool = null;
-                        Changed(nameof(IsComputerUseAuraActive));
-                        ReadEvents();
-                        ApplyAction(run, action);
-                        Changed(nameof(ChatActivityLabel));
-                        Changed(nameof(WorkBarStatus));
-                        if (scope != null) RecordSessionProjectAction(scope.Root, action);
-                        return;
+                        turnImageReview = coordinateTools.CreateTurnImageReview(
+                            turnVisionReviewTool,
+                            observedPolicy,
+                            this,
+                            taskBudget.ApprovalWindow,
+                            DateTimeOffset.UtcNow + taskBudget.Duration,
+                            activeSelected.Config.ImageRoute,
+                            activeSelected.Saved.Id,
+                            activeSelected.DisplayName,
+                            agentObjective,
+                            onObservationPreview: staged => HandleTurnVisionPreview(activeTask, staged, token),
+                            onActionRecorded: action => HandleTurnVisionAction(activeTask, run, scope, action));
                     }
-                    if (p.ActiveTool is { } tool)
+                    var effectiveLimits = imageReview != null ? new AgentLimits(visionTurns, visionTurns, 1, 64 * 1024, 32 * 1024) :
+                        pureCalculator ? new AgentLimits(MaxTurns: 2, MaxActions: 1, MaxFailures: 1) :
+                        developer != null ? UnifiedAgentLimits :
+                        generalDesktop ? DesktopAgentLimits : work ? WorkAgentLimits : AgentLimits.Default;
+                    effectiveMaxTurns = effectiveLimits.MaxTurns;
+                    var progress = new Progress<AgentProgress>(p =>
                     {
-                        liveChatTool = tool;
-                        Changed(nameof(IsComputerUseAuraActive));
-                        Changed(nameof(ChatActivityLabel));
-                        Changed(nameof(WorkBarStatus));
-                    }
-                    if (p.ActiveTool != null || p.StreamDelta != null)
-                        return;
-                    run.Progress = p.ModelUpdate is null ? $"Provider turn {p.Turn}" : $"Provider update · {p.ModelUpdate}";
-                    if (imageReview != null)
-                    {
-                        visionStatus = p.ModelUpdate == null ? "Sending the approved image request." : "Visual response received. Reviewing the proposed action.";
-                        if (p.ModelUpdate != null) visionReply = p.ModelUpdate;
-                        Changed(nameof(VisionStatus)); Changed(nameof(HasVisionReply)); Changed(nameof(VisionReply));
-                    }
-                    if (p.ModelUpdate is null && pending == null)
-                    { run.State = "Requesting provider"; activity = run.Progress; Changed(nameof(Activity)); Changed(nameof(WorkActivity)); }
-                });
-                int activeStreamTurn = -1;
-                int suppressedStreamTurn = -1;
-                var streamBuffer = new System.Text.StringBuilder();
-                void OnStreamDelta(ProviderTextDelta delta)
-                {
-                    if (execution != task || stopped || token.IsCancellationRequested) return;
-                    if (delta.Turn != Volatile.Read(ref activeStreamTurn))
-                    {
-                        Volatile.Write(ref activeStreamTurn, delta.Turn);
-                        streamBuffer.Clear();
-                        DispatchUi(() =>
+                        if (execution != activeTask || stopped || token.IsCancellationRequested) return;
+                        objectiveHub?.ReportTaskProgress(run.Id, run.Title, p, AgentRoleKind.Orchestrator, effectiveLimits.MaxTurns);
+                        if (p.Action is { } action)
                         {
-                            if (execution == task && Volatile.Read(ref activeStreamTurn) == delta.Turn) StreamingReplyText = "";
-                        });
-                    }
-                    if (delta.IsReasoning || delta.Turn == Volatile.Read(ref suppressedStreamTurn))
-                        return;
-                    if (string.IsNullOrEmpty(delta.TextDelta)) return;
-                    streamBuffer.Append(delta.TextDelta);
-                    if (streamBuffer.Length > 32_768)
-                        streamBuffer.Remove(0, streamBuffer.Length - 32_768);
-                    string snapshotText = streamBuffer.ToString();
-                    if (ContainsSessionSecret(snapshotText) || EntryContent.LooksSecret(snapshotText))
-                    {
-                        Volatile.Write(ref suppressedStreamTurn, delta.Turn);
-                        DispatchUi(() =>
-                        {
-                            if (execution == task && Volatile.Read(ref activeStreamTurn) == delta.Turn) StreamingReplyText = "";
-                        });
-                        return;
-                    }
-                    string visibleText = AssistantReply.Clean(snapshotText);
-                    DispatchUi(() =>
-                    {
-                        if (execution == task && !stopped && !token.IsCancellationRequested &&
-                            Volatile.Read(ref activeStreamTurn) == delta.Turn && Volatile.Read(ref suppressedStreamTurn) != delta.Turn)
-                        {
-                            StreamingReplyText = visibleText;
-                            onReplySnapshot?.Invoke(delta.Turn, visibleText);
+                            liveChatTool = null;
+                            Changed(nameof(IsComputerUseAuraActive));
+                            ReadEvents();
+                            ApplyAction(run, action);
+                            Changed(nameof(ChatActivityLabel));
+                            Changed(nameof(WorkBarStatus));
+                            if (scope != null) RecordSessionProjectAction(scope.Root, action);
+                            return;
                         }
+                        if (p.ActiveTool is { } tool)
+                        {
+                            liveChatTool = tool;
+                            Changed(nameof(IsComputerUseAuraActive));
+                            Changed(nameof(ChatActivityLabel));
+                            Changed(nameof(WorkBarStatus));
+                        }
+                        if (p.ActiveTool != null || p.StreamDelta != null)
+                            return;
+                        run.Progress = p.ModelUpdate is null ? $"Provider turn {p.Turn}" : $"Provider update · {p.ModelUpdate}";
+                        if (imageReview != null)
+                        {
+                            visionStatus = p.ModelUpdate == null ? "Sending the approved image request." : "Visual response received. Reviewing the proposed action.";
+                            if (p.ModelUpdate != null) visionReply = p.ModelUpdate;
+                            Changed(nameof(VisionStatus)); Changed(nameof(HasVisionReply)); Changed(nameof(VisionReply));
+                        }
+                        if (p.ModelUpdate is null && pending == null)
+                        { run.State = "Requesting provider"; activity = run.Progress; Changed(nameof(Activity)); Changed(nameof(WorkActivity)); }
                     });
-                }
-                string? effectiveEffort = selected.IsChatGpt
-                    ? SelectedReasoningEffort
-                    : null;
-                bool offerFunctions = !conversationOnly && selected.Config.Capabilities.NativeFunctions;
-                if (selected.IsChatGpt && work && scope != null && offerFunctions && imageReview == null && turnImageReview == null)
-                {
-                    await using var runner = new CodexCodingTaskRunner(provider, commandCatalog: commandCatalog);
-                    outcome = await Task.Run(() => runner.RunAdmittedWorkAsync(task, new(agentObjective), history,
-                        offerFunctions, selected.Config.Timeout, effectiveLimits, token, progress, contextRequest,
-                        WaitForWorkAvailabilityAsync, OnStreamDelta, effectiveEffort));
+                    int activeStreamTurn = -1;
+                    int suppressedStreamTurn = -1;
+                    var streamBuffer = new System.Text.StringBuilder();
+                    void OnStreamDelta(ProviderTextDelta delta)
+                    {
+                        if (execution != activeTask || stopped || token.IsCancellationRequested) return;
+                        if (delta.Turn != Volatile.Read(ref activeStreamTurn))
+                        {
+                            Volatile.Write(ref activeStreamTurn, delta.Turn);
+                            streamBuffer.Clear();
+                            DispatchUi(() =>
+                            {
+                                if (execution == activeTask && Volatile.Read(ref activeStreamTurn) == delta.Turn) StreamingReplyText = "";
+                            });
+                        }
+                        if (delta.IsReasoning || delta.Turn == Volatile.Read(ref suppressedStreamTurn))
+                            return;
+                        if (string.IsNullOrEmpty(delta.TextDelta)) return;
+                        streamBuffer.Append(delta.TextDelta);
+                        if (streamBuffer.Length > 32_768)
+                            streamBuffer.Remove(0, streamBuffer.Length - 32_768);
+                        string snapshotText = streamBuffer.ToString();
+                        if (ContainsSessionSecret(snapshotText) || EntryContent.LooksSecret(snapshotText))
+                        {
+                            Volatile.Write(ref suppressedStreamTurn, delta.Turn);
+                            DispatchUi(() =>
+                            {
+                                if (execution == activeTask && Volatile.Read(ref activeStreamTurn) == delta.Turn) StreamingReplyText = "";
+                            });
+                            return;
+                        }
+                        string visibleText = AssistantReply.Clean(snapshotText);
+                        DispatchUi(() =>
+                        {
+                            if (execution == activeTask && !stopped && !token.IsCancellationRequested &&
+                                Volatile.Read(ref activeStreamTurn) == delta.Turn && Volatile.Read(ref suppressedStreamTurn) != delta.Turn)
+                            {
+                                StreamingReplyText = visibleText;
+                                onReplySnapshot?.Invoke(delta.Turn, visibleText);
+                            }
+                        });
+                    }
+                    string? effectiveEffort = activeSelected.IsChatGpt
+                        ? SelectedReasoningEffort
+                        : null;
+                    bool localOllama = activeSelected.Saved.Kind == ProviderKind.Ollama;
+                    if (localOllama) await localModel.Ready.WaitAsync(token);
+                    bool hasHindsightOrChromeTools = tools.Declarations.Any(t =>
+                        t.Name.StartsWith("hindsight.", StringComparison.Ordinal) ||
+                        t.Name.StartsWith("chrome.", StringComparison.Ordinal));
+                    bool offerFunctions = !conversationOnly && activeSelected.Config.Capabilities.NativeFunctions &&
+                        (!localOllama || work || isVision || graphicalIntent || calculatorIntent || hasHindsightOrChromeTools);
+                    if (activeSelected.IsChatGpt && work && scope != null && offerFunctions && imageReview == null && turnImageReview == null)
+                    {
+                        await using var runner = new CodexCodingTaskRunner(provider, commandCatalog: commandCatalog);
+                        attemptOutcome = await Task.Run(() => runner.RunAdmittedWorkAsync(activeTask, new(agentObjective), history,
+                            offerFunctions, activeSelected.Config.Timeout, effectiveLimits, token, progress, contextRequest,
+                            WaitForWorkAvailabilityAsync, OnStreamDelta, effectiveEffort));
+                    }
+                    else
+                    {
+                        attemptOutcome = await Task.Run(() => activeTask.RunAgentAsync(new(agentObjective), provider, history,
+                            offerFunctions, activeSelected.Config.Timeout, effectiveLimits, token, progress, imageReview,
+                            contextRequest, work ? WaitForWorkAvailabilityAsync : null, turnImageReview, OnStreamDelta, effectiveEffort,
+                            requireScreenshot: mode == PermissionMode.FullAccess && DesktopMonitorCapture.RequestsSave(instruction),
+                            profileStillPending: () => activeDesktopOperations is { RequestedChromeProfile: not null, ConfirmedChromeProfile: null }));
+                    }
                 }
                 else
                 {
-                    outcome = await Task.Run(() => task.RunAgentAsync(new(agentObjective), provider, history,
-                        offerFunctions, selected.Config.Timeout, effectiveLimits, token, progress, imageReview,
-                        contextRequest, work ? WaitForWorkAvailabilityAsync : null, turnImageReview, OnStreamDelta, effectiveEffort,
-                        requireScreenshot: mode == PermissionMode.FullAccess && DesktopMonitorCapture.RequestsSave(instruction),
-                        profileStillPending: () => activeDesktopOperations is { RequestedChromeProfile: not null, ConfirmedChromeProfile: null }));
+                    var objective = await EnrichObjectiveWithHindsightAsync(instruction, run, token);
+                    var result = await Task.Run(() => activeTask.RunTurnAsync(new(objective), provider, activeSelected.Config.Timeout, token));
+                    attemptOutcome = new(result.Status, result.Status == ExecutionStatus.ConversationalReply ? "Text reply received." : result.Message,
+                        result.Status == ExecutionStatus.ConversationalReply ? result.Message : null,
+                        result.Identity == null ? [] : [new(FileCreationSchema.Definition.Name, result)], result.Failure);
+                }
+                return attemptOutcome;
+            }
+
+            AgentOutcome outcome;
+            try
+            {
+                outcome = await ExecuteAttemptAsync(selected, task);
+                if (IsRateLimitOrQuotaOutcome(outcome) &&
+                    task.Events.Count == 0 && !isVision &&
+                    TryGetOllamaFallback(selected, out var ollamaFallback))
+                {
+                    RecordOllamaFallback(run, selected, ollamaFallback!);
+                    selected = ollamaFallback!;
+                    task.Dispose();
+                    task = CreateTask();
+                    execution = task;
+                    StreamingReplyText = "";
+                    outcome = await ExecuteAttemptAsync(selected, task);
                 }
             }
-            else
+            catch (ProviderFailure ex) when (task.Events.Count == 0 && !isVision &&
+                IsRateLimitOrQuotaFailure(ex) &&
+                TryGetOllamaFallback(selected, out var ollamaFallback))
             {
-                var result = await Task.Run(() => task.RunTurnAsync(new(instruction), provider, selected.Config.Timeout, token));
-                outcome = new(result.Status, result.Status == ExecutionStatus.ConversationalReply ? "Text reply received." : result.Message,
-                    result.Status == ExecutionStatus.ConversationalReply ? result.Message : null,
-                    result.Identity == null ? [] : [new(FileCreationSchema.Definition.Name, result)], result.Failure);
+                RecordOllamaFallback(run, selected, ollamaFallback!);
+                selected = ollamaFallback!;
+                task.Dispose();
+                task = CreateTask();
+                execution = task;
+                StreamingReplyText = "";
+                outcome = await ExecuteAttemptAsync(selected, task);
             }
             ReadEvents();
             var assessment = ObjectiveAssessment.From(task.Id, outcome);
-            run.ObjectiveStatus = assessment.State;
+            run.ObjectiveStatus = outcome.Actions.Count > 0 && outcome.Actions.All(a =>
+                a.Result is { Status: ExecutionStatus.Verified, Evidence: HindsightToolEvidence }) && outcome.Status == ExecutionStatus.Verified
+                ? ObjectiveState.Answered : assessment.State;
             run.State = outcome.Status.ToString();
-            objectiveHub?.ReportTaskCompleted(run.Id, run.Title, outcome, AgentRoleKind.Orchestrator, effectiveMaxTurns);
+            objectiveHub?.ReportTaskCompleted(run.Id, run.Title, outcome, AgentRoleKind.Orchestrator,
+                work ? WorkAgentLimits.MaxTurns : AgentLimits.Default.MaxTurns);
             StreamingReplyText = "";
             int verified = outcome.Actions.Count(a => a.Result is
                 { Status: ExecutionStatus.Verified, Evidence: not ClarificationEvidence });
@@ -1051,6 +1199,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
         }
         finally
         {
+            task.Dispose();
             StreamingReplyText = "";
             pulse.Stop(); pending = null; answer = null; authority = null; execution = null;
             workClarification?.Clear();
@@ -1083,6 +1232,39 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
             WriteLocal(Snapshot());
             End();
         }
+    }
+
+    private bool TryGetOllamaFallback(SessionProfile? current, out SessionProfile? fallback)
+    {
+        fallback = null;
+        if (current == null || current.Saved.Kind == ProviderKind.Ollama)
+            return false;
+        fallback = Profiles.FirstOrDefault(p => p.Saved.Kind == ProviderKind.Ollama && p.Connection != null);
+        return fallback != null;
+    }
+
+    private static bool IsRateLimitOrQuotaFailure(Exception ex)
+    {
+        var details = ProviderErrorClassifier.Classify(ex);
+        return details.Category is ProviderErrorCategory.UsageQuotaExhausted or ProviderErrorCategory.RateLimited;
+    }
+
+    private static bool IsRateLimitOrQuotaOutcome(AgentOutcome outcome) =>
+        outcome.Status == ExecutionStatus.ProviderFailed &&
+        (outcome.Summary.Contains("429", StringComparison.OrdinalIgnoreCase) ||
+         outcome.Summary.Contains("quota", StringComparison.OrdinalIgnoreCase) ||
+         outcome.Summary.Contains("rate limit", StringComparison.OrdinalIgnoreCase) ||
+         outcome.Summary.Contains("rate-limit", StringComparison.OrdinalIgnoreCase) ||
+         outcome.Summary.Contains("usage limit", StringComparison.OrdinalIgnoreCase) ||
+         outcome.Summary.Contains("limit reached", StringComparison.OrdinalIgnoreCase));
+
+    private void RecordOllamaFallback(RunItem run, SessionProfile failedCloud, SessionProfile ollamaFallback)
+    {
+        var fallbackStep = run.Step(Guid.NewGuid(), "provider.fallback");
+        fallbackStep.State = "Verified";
+        fallbackStep.Target = ollamaFallback.Label;
+        fallbackStep.Detail = $"{failedCloud.Label} hit rate/quota limit; fell back to {ollamaFallback.Label}.";
+        AppendHudLog("Provider", "WARN", fallbackStep.Detail);
     }
 
     private static void ApplyAction(RunItem run, AgentAction action)
@@ -1472,7 +1654,7 @@ internal sealed partial class WorkspaceViewModel : Observable, IApprovalChannel,
     public bool Decide(ApprovalRequest? displayed, bool approve) => CompleteReview(displayed, approve, null);
 
     internal static bool IsCompanionReadTool(ToolSchema tool) => tool.Name is
-        "window.list" or "window.observe" or "desktop.list_windows" or "screen.observe" or
+        "chrome.list_profiles" or "chrome.inspect_active_tab" or "window.list" or "window.observe" or "desktop.list_windows" or "screen.observe" or
         "ui.tree" or "application.list" or "process.status" or "file.read" or "file.metadata" or "file.search" or
         "directory.list" or "project.overview" or "project.search_text" or "project.git_status" or "project.git_diff" or
         "project.check_source" or "project.check_website" or "browser.inspect" or "browser.screenshot" or "work.ask_user";

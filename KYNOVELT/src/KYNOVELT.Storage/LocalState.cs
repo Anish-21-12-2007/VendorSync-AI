@@ -344,7 +344,10 @@ public sealed class LocalStore : IDisposable
             if (ProviderPreset.IsSupported(p.Kind))
             {
                 var preset = ProviderPreset.For(p.Kind);
-                if (p.Config.ProviderId != preset.Name || p.Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/') != preset.BaseUrl ||
+                bool validBase = p.Kind == ProviderKind.Ollama
+                    ? ProviderPreset.IsLoopbackHttp(p.Config.ApiBaseUrl)
+                    : p.Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/') == preset.BaseUrl;
+                if (p.Config.ProviderId != preset.Name || !validBase ||
                     !ProviderPreset.Protocols(p.Kind).Contains(p.Config.Protocol))
                     throw new InvalidDataException("Invalid built-in profile.");
             }

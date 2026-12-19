@@ -58,7 +58,7 @@ public partial class WorkspaceTests
             Assert.NotNull(newProfile);
             newProfile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             var preset = ProjectWorkspaceTests.FindByAutomationName<ComboBox>(settings, "Provider preset");
-            Assert.Equal(ProviderPreset.Choices, preset.Items.Cast<ProviderChoice>());
+            Assert.Equal(ProviderPreset.DesktopChoices, preset.Items.Cast<ProviderChoice>());
             preset.SetCurrentValue(ComboBox.SelectedValueProperty, ProviderKind.Anthropic);
             var displayName = ProjectWorkspaceTests.FindByAutomationName<TextBox>(settings, "Profile name");
             displayName.SetCurrentValue(TextBox.TextProperty, name);

@@ -9,6 +9,7 @@
     <GenerateProgramFile>false</GenerateProgramFile>
     <IsPackable>false</IsPackable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <DefineConstants Condition="'$(KYNOVELT_TEST_CALCULATOR)' == '1'">$(DefineConstants);WINDOWS_CALCULATOR_BENCHMARK</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Fixtures/AttendedWork/AttendedField.cs" Link="AttendedWork/AttendedField.cs" />

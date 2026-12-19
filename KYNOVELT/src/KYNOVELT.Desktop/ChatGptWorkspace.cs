@@ -478,7 +478,12 @@ internal sealed partial class WorkspaceViewModel
     {
         if (chatGptProfile == null) return;
         if (selected != null && chatGptProfile.Connection is ChatGptConnection connection && !connection.IsFor(selected)) return;
-        if (profile == chatGptProfile) profile = null;
+        if (profile == chatGptProfile)
+        {
+            profile = null;
+            if (!closing && isProductionHindsight && hindsightClient != null)
+                TryAutoConfigureEnvProvider(hindsightClient.Config);
+        }
         Profiles.Remove(chatGptProfile);
         chatGptProfile.Dispose();
         chatGptProfile = null;

@@ -114,7 +114,7 @@ internal static partial class EntryContent
     internal static string Limit(string value, int length) => value.Length <= length ? value : value[..length] + "\n[truncated]";
     internal static bool LooksSecret(string value) => SecretPattern().IsMatch(value);
 
-    [GeneratedRegex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-|gh[pousr]_|github_pat_|AIza)[A-Za-z0-9_\-]{20,}|eyJ[A-Za-z0-9_\-]{15,}\.[A-Za-z0-9_\-]{15,}\.[A-Za-z0-9_\-]{10,}|(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password)\s*[""']?\s*[:=]\s*[""']?[^\s""',]{8,}",
+    [GeneratedRegex(@"-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:sk-|hsk_|xai-|gh[pousr]_|github_pat_|AIza)[A-Za-z0-9_\-]{20,}|eyJ[A-Za-z0-9_\-]{15,}\.[A-Za-z0-9_\-]{15,}\.[A-Za-z0-9_\-]{10,}|(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password)\s*[""']?\s*[:=]\s*[""']?[^\s""',]{8,}",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking)]
     private static partial Regex SecretPattern();
 }

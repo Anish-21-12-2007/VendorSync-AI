@@ -395,6 +395,7 @@ public sealed class SherpaOnnxSileroVad : IVoiceActivityDetector
     private const int WindowSize = 512;
     private const int TrailingContextSamples = SpeechPreRoll.SampleRate * 200 / 1000;
     private readonly VoiceActivityDetector? vad;
+    private readonly int minimumSpeechSamples;
     private readonly List<float> pendingBuffer = new(WindowSize * 2);
     private readonly float[] windowScratch = new float[WindowSize];
     // Silero reports the absolute start only when a segment is available.
@@ -419,6 +420,7 @@ public sealed class SherpaOnnxSileroVad : IVoiceActivityDetector
         config.SileroVad.Threshold = Math.Clamp(threshold, 0.05f, 0.95f);
         config.SileroVad.MinSilenceDuration = Math.Max(0.1f, minSilenceSeconds);
         config.SileroVad.MinSpeechDuration = Math.Max(0.05f, minSpeechSeconds);
+        minimumSpeechSamples = (int)(PcmAudioUtilities.TargetSampleRate * config.SileroVad.MinSpeechDuration);
         config.SileroVad.WindowSize = WindowSize;
         config.SileroVad.MaxSpeechDuration = 20.0f;
 
@@ -481,7 +483,7 @@ public sealed class SherpaOnnxSileroVad : IVoiceActivityDetector
             vad.Pop();
             float[] speech = segment.Samples;
             float[] withPreRoll = history.Prepend(segment.Start, speech, TrailingContextSamples);
-            if (withPreRoll.Length > 0 && speech.Length >= SpeechPreRoll.SampleRate * SpeechPreRoll.MinimumCommandMs / 1000 &&
+            if (withPreRoll.Length > 0 && speech.Length >= minimumSpeechSamples &&
                 PcmAudioUtilities.CalculateRms(speech) >= SpeechPreRoll.MinimumSpeechRms)
                 completed.Enqueue(withPreRoll);
         }

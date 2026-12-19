@@ -66,10 +66,8 @@ internal sealed class DesktopOperations(IReadOnlyList<DesktopTarget> windows, Gr
             confirmedProfileTarget = target.Id;
             return true;
         }
-        var profile = ChromeProfiles.Read(name, ChromeLocalState);
-        if (!profile.Active) return false;
-        confirmedProfileTarget = target.Id;
-        return true;
+        // Local State records recently active profiles, not the identity of this HWND.
+        return false;
     }
     internal IReadOnlyList<DesktopTarget> Targets
     {

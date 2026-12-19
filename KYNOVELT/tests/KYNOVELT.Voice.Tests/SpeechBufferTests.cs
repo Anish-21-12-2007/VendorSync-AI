@@ -81,20 +81,20 @@ public sealed class SpeechBufferTests
     }
 
     [Fact]
-    public void SilenceUnderElevenHundredMillisecondsDoesNotCutOffTheUtterance()
+    public void SilenceUnderOneSecondDoesNotCutOffTheUtterance()
     {
         using var vad = new EnergyVoiceActivityDetector();
         float[] opening = Enumerable.Repeat(0.12f, 400).ToArray();
         float[] suffix = Enumerable.Repeat(0.30f, 400).ToArray();
         float[] silence = new float[400];
         for (int i = 0; i < 12; i++) vad.AcceptFrame(opening);
-        for (int i = 0; i < 43; i++)
+        for (int i = 0; i < 39; i++)
         {
-            Assert.True(vad.AcceptFrame(silence)); // 1075 ms without clipping or emitting.
+            Assert.True(vad.AcceptFrame(silence)); // 975 ms without clipping or emitting.
             Assert.False(vad.TryPopSpeechSegment(out _));
         }
         for (int i = 0; i < 4; i++) vad.AcceptFrame(suffix);
-        for (int i = 0; i < 43; i++) Assert.True(vad.AcceptFrame(silence));
+        for (int i = 0; i < 39; i++) Assert.True(vad.AcceptFrame(silence));
         Assert.False(vad.TryPopSpeechSegment(out _));
         Assert.False(vad.AcceptFrame(silence));
         Assert.True(vad.TryPopSpeechSegment(out var utterance));

@@ -2,7 +2,7 @@ using System.Text.RegularExpressions;
 
 namespace KYNOVELT.Storage;
 
-internal static partial class SecretGuard
+public static partial class SecretGuard
 {
     public static void EnsureNonSecret(string? value, string fieldName)
     {
@@ -10,6 +10,10 @@ internal static partial class SecretGuard
         if (ContainsSecretPattern(value))
             throw new ArgumentException($"Field '{fieldName}' appears to contain secret or credential material, which cannot be stored in non-secret memory or skill stores.", fieldName);
     }
+
+    public static string Redact(string value) =>
+        ContainsSecretPattern(value) ? "[credential redacted]" :
+        Regex.Replace(value, @"(?i)https?://[^\s]+|[\w.+-]+@[\w.-]+\.\w+|\b\d[\d ()+/-]{6,}\d\b|\b[A-Z]{5}\d{4}[A-Z]\b|[A-Z]:\\Users\\[^\\]+", "[private]");
 
     public static bool ContainsSecretPattern(string value) =>
         PrivateKeyRegex().IsMatch(value) ||
@@ -37,7 +41,7 @@ internal static partial class SecretGuard
     [GeneratedRegex(@"(?i)\bBearer\s+[A-Za-z0-9._\-]{16,}", RegexOptions.CultureInvariant)]
     private static partial Regex BearerRegex();
 
-    [GeneratedRegex(@"\b(?:sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{25,}|xox[baprs]-[0-9A-Za-z\-]{10,})", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\b(?:sk-[A-Za-z0-9_\-]{16,}|hsk_[A-Za-z0-9_\-]{16,}|xai-[A-Za-z0-9_\-]{8,}|gh[pousr]_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z\-_]{8,}|xox[baprs]-[0-9A-Za-z\-]{10,})", RegexOptions.CultureInvariant)]
     private static partial Regex ProviderTokenRegex();
 
     [GeneratedRegex(@"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b", RegexOptions.CultureInvariant)]

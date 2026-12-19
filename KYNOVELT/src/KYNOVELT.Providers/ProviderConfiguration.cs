@@ -71,6 +71,9 @@ public sealed class SessionCredential : IDisposable
     public static bool IsValid(string? value) => value is { Length: > 0 and <= 4096 } &&
         value.All(c => c is >= '!' and <= '~');
 
+    public static bool IsPlaceholderCredential(string? value) =>
+        string.Equals(value, ProviderPreset.OllamaPlaceholderKey, StringComparison.Ordinal);
+
     internal string Resolve(ProviderConfiguration config, ProviderSettings settings)
     {
         if (config.Credential != Reference || binding.Name != settings.Name || binding.Model != settings.Model ||
@@ -81,7 +84,9 @@ public sealed class SessionCredential : IDisposable
 
     public void Dispose() => Interlocked.Exchange(ref secret, null);
     public bool MatchesContent(string text) =>
-        Volatile.Read(ref secret) is string value && text.Contains(value, StringComparison.Ordinal);
+        Volatile.Read(ref secret) is string value &&
+        !IsPlaceholderCredential(value) &&
+        text.Contains(value, StringComparison.Ordinal);
 }
 
 // Disposable, process-local connection for one exact provider destination.

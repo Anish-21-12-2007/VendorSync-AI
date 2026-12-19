@@ -36,7 +36,7 @@ public partial class App : Application
             catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { }
         }
 
-        if (!SingleInstanceCoordinator.TryAcquirePrimary(e.Args, out singleInstance))
+        if (!SingleInstanceCoordinator.TryAcquirePrimary(e.Args, out singleInstance, e.Args.Contains("--isolated-demo") ? "isolated-demo" : null))
         {
             Shutdown(0);
             return;
@@ -47,8 +47,8 @@ public partial class App : Application
             ? new WorkspaceViewModel(Dispatcher)
             : KYNOVELT.Desktop.MainWindow.OpenWorkspace(BackgroundServices.Production());
         var window = new KYNOVELT.Desktop.MainWindow(vm);
-        window.EnableVendorSync();
         MainWindow = window;
+        window.EnableVendorSync(e.Args.Contains("--demo-fixtures", StringComparer.OrdinalIgnoreCase));
         window.Closed += (_, _) => Shutdown();
 
         if (singleInstance != null)

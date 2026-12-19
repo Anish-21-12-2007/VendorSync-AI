@@ -54,6 +54,14 @@ internal sealed partial class WorkspaceViewModel
         End();
     }
 
+    internal async Task ConfirmSupplierAsync(CancellationToken token)
+    {
+        if (MicMuted || !CompanionDesktopAvailable) return;
+        try { await EnsureVoiceCoordinator().SpeakAsync("Completed. Your receipt is ready.", token); }
+        catch (OperationCanceledException) { }
+        catch (Exception) { AppendHudLog("Voice", "WARN", "Voice confirmation unavailable."); }
+    }
+
     internal async Task<string> ListenForSupplier(string prompt, CancellationToken token)
     {
         await questionAudio.WaitAsync(token);

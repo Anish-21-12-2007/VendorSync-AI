@@ -37,13 +37,13 @@ internal sealed class Command(Action run, Func<bool>? enabled = null) : ICommand
 }
 internal sealed record Message(string Author, string Text)
 {
-    public string Author { get; init; } = Author == "KYNOVELT" ? "VendorSync AI" : Author;
+    public string Author { get; init; } = Author == "VendorSync AI" ? "KYNOVELT" : Author;
     public string Time { get; init; } = DateTime.Now.ToString("HH:mm");
     public ConversationRole? ContextRole { get; init; }
     public string? ContextSummary { get; init; }
     public bool IsUser => string.Equals(Author, "You", StringComparison.Ordinal);
     public bool IsModel => Author.EndsWith(" · model", StringComparison.Ordinal);
-    public bool IsAssistantSummary => string.Equals(Author, "VendorSync AI", StringComparison.Ordinal);
+    public bool IsAssistantSummary => Author is "KYNOVELT" or "VendorSync AI";
     public bool IsAssistant => IsModel || IsAssistantSummary;
     public bool IsExecution => !IsUser && !IsAssistant;
     public RunItem? Run { get; init; }
@@ -112,6 +112,23 @@ internal sealed class ThreadItem : Observable
     public ObservableCollection<Message> Messages { get; } = [];
     public ObservableCollection<RunItem> Runs { get; } = [];
     public string Draft { get; set; } = "";
+    public string? LastFormUrl { get; set; }
+    public List<string> SessionUrls { get; } = [];
+    public bool AutoSaveAllTurns { get; set; }
+
+    internal void RecordUrl(string? url, bool isForm)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri)) return;
+        if (uri.Scheme is not ("http" or "https")) return;
+        if (KYNOVELT.Storage.SecretGuard.ContainsSecretPattern(uri.AbsoluteUri)) return;
+        string clean = uri.AbsoluteUri;
+        SessionUrls.RemoveAll(u => string.Equals(u, clean, StringComparison.OrdinalIgnoreCase));
+        SessionUrls.Add(clean);
+        if (SessionUrls.Count > 20) SessionUrls.RemoveAt(0);
+        if (isForm || clean.Contains("docs.google.com/forms", StringComparison.OrdinalIgnoreCase))
+            LastFormUrl = clean;
+    }
 }
 internal sealed class RunItem(string title, string model, Guid id) : Observable
 {
@@ -153,6 +170,7 @@ internal sealed class RunItem(string title, string model, Guid id) : Observable
         ObjectiveState.Completed => "Objective verified",
         ObjectiveState.Blocked => "Blocked",
         ObjectiveState.Failed when State is "Verified" or "CompletedWithFailures" => "Objective failed",
+        ObjectiveState.Answered => "Answered",
         ObjectiveState.Unverified => "Objective unverified",
         _ => Describe(State)
     };
@@ -292,6 +310,12 @@ internal sealed class ActionCard(Guid id, string name) : Observable
         if (tool.StartsWith("cli.", StringComparison.Ordinal)) return "CLI · " + (rawTarget.Length > 0 ? rawTarget : "Command");
         if (tool == "application.list") return "List apps";
         if (tool is "window.list" or "desktop.list_windows") return "List windows";
+        if (tool == "hindsight.save_memory") return "Save memory";
+        if (tool == "hindsight.recall_memory") return "Recall memory";
+        if (tool == "hindsight.set_chrome_profile") return "Set Chrome profile";
+        if (tool == "hindsight.set_preference") return "Set preference";
+        if (tool == "chrome.open_and_fill") return "Open Chrome";
+        if (tool == "chrome.inspect_active_tab") return "Inspect tab";
 
         string shortTarget = string.Equals(rawTarget, tool, StringComparison.OrdinalIgnoreCase) ? "" : rawTarget ?? "";
         if (!string.IsNullOrWhiteSpace(shortTarget))
@@ -397,32 +421,37 @@ internal sealed record MenuChoice(string Label, bool Available = true)
 
 internal sealed class ProviderForm : Observable
 {
-    public IReadOnlyList<ProviderChoice> Presets => ProviderPreset.Choices;
+    public IReadOnlyList<ProviderChoice> Presets => ProviderPreset.DesktopChoices;
     public IReadOnlyList<ApiProtocol> Protocols => ProviderPreset.Protocols(Kind);
     private ProviderKind kind = ProviderKind.OpenAI;
-    private string model = "", timeout = "120";
+    private string model = "", timeout = "120", baseUrl = ProviderPreset.For(ProviderKind.OpenAI).BaseUrl;
     private bool tools, remember, vision;
     private string displayName = "", maxTokens = "", thinkingLevel = "Default";
     private ApiProtocol protocol;
     public ProviderForm() => Reset();
     public string DisplayName { get => displayName; set => Set(ref displayName, value); }
+    public string BaseUrl { get => baseUrl; set { if (Set(ref baseUrl, value ?? "")) { Changed(nameof(Destination)); Changed(nameof(ModelCatalogDestination)); } } }
+    public bool ShowsBaseUrl => Kind == ProviderKind.Ollama;
+    public bool RequiresApiKey => Kind != ProviderKind.Ollama;
     public bool Remember { get => remember; set => Set(ref remember, value); }
     public string MaxTokens { get => maxTokens; set => Set(ref maxTokens, value); }
     public bool ShowsMaxTokens => Protocol == ApiProtocol.AnthropicMessages;
     public string ThinkingLevel { get => thinkingLevel; set => Set(ref thinkingLevel, value ?? "Default"); }
     public string[] ThinkingLevels => ["Default", .. ProviderConfiguration.GeminiThinkingLevels(Protocol, ProviderPreset.For(Kind).BaseUrl, Model)];
     public bool ShowsThinking => ThinkingLevels.Length > 1;
-    public string? ModelCatalogDestination => ModelCatalog.GetDestination(Kind);
+    public string? ModelCatalogDestination => ModelCatalog.GetDestination(Kind, Kind == ProviderKind.Ollama ? BaseUrl : null);
     public void Reset()
     {
         Kind = ProviderKind.OpenAI;
         var defaults = ProviderPreset.For(Kind);
+        baseUrl = defaults.BaseUrl;
         Protocol = defaults.Protocol;
         Model = ""; DisplayName = ""; Timeout = "120"; Remember = false; Tools = true; Vision = false; MaxTokens = ""; ThinkingLevel = "Default";
     }
     public void Load(SavedProfile p)
     {
         Kind = p.Kind;
+        BaseUrl = p.Config.ApiBaseUrl.AbsoluteUri.TrimEnd('/');
         Protocol = p.Config.Protocol; Model = p.Config.Model; DisplayName = p.DisplayName;
         Timeout = ((int)p.Config.Timeout.TotalSeconds).ToString(); Remember = p.Remember;
         Tools = p.Config.Capabilities.NativeFunctions; MaxTokens = p.Config.AnthropicMaxTokens?.ToString() ?? "";
@@ -436,9 +465,12 @@ internal sealed class ProviderForm : Observable
         {
             if (!ProviderPreset.IsSupported(value) || !Set(ref kind, value)) return;
             var p = ProviderPreset.For(Kind);
-            Model = ""; Protocol = p.Protocol;
+            baseUrl = p.BaseUrl;
+            Model = Kind == ProviderKind.Ollama ? ProviderPreset.OllamaDefaultModel : "";
+            Protocol = p.Protocol;
             Tools = true; Remember = false; MaxTokens = "";
             Changed(nameof(Protocols)); Changed(nameof(Destination));
+            Changed(nameof(BaseUrl)); Changed(nameof(ShowsBaseUrl)); Changed(nameof(RequiresApiKey));
             Changed(nameof(ModelCatalogDestination));
         }
     }
@@ -474,7 +506,8 @@ internal sealed class ProviderForm : Observable
                 throw new ArgumentException("Enter an output token limit of 1–8192.");
             cap = tokens;
         }
-        return ProviderConfiguration.From(p.Name, p.BaseUrl, Model.Trim(), seconds, Protocol)
+        string effectiveBaseUrl = Kind == ProviderKind.Ollama ? ProviderPreset.NormalizeOllamaBaseUrl(BaseUrl) : p.BaseUrl;
+        return ProviderConfiguration.From(p.Name, effectiveBaseUrl, Model.Trim(), seconds, Protocol)
             with
             {
                 Capabilities = new ModelCapabilities(true, Tools, [.. ThinkingLevels.Skip(1)]) { Vision = Vision },
@@ -509,7 +542,9 @@ internal sealed class SessionProfile : IDisposable
         Connection = connection;
         this.credential = credential;
         sessionKey = key;
-        Status = key != null ? "Configured · untested" : saved.Remember ? "Stored key unavailable" : "API key required";
+        Status = key != null
+            ? (saved.Kind == ProviderKind.Ollama ? "Local AI ready" : "Configured · untested")
+            : saved.Remember ? "Stored key unavailable" : "API key required";
     }
     public SavedProfile Saved { get; }
     public ProviderConfiguration Config => Saved.Config;
@@ -519,7 +554,9 @@ internal sealed class SessionProfile : IDisposable
     public string Label => $"{DisplayName} / {Config.Model}";
     public string Status { get; set; }
     public string ConnectionCheckFeedback { get; set; } = "";
-    public string CredentialStatus => sessionKey == null ? "No usable key" : Saved.Remember ? "Remembered on this PC" : "Session-only key";
+    public string CredentialStatus => Saved.Kind == ProviderKind.Ollama
+        ? "Local Ollama (no key required)"
+        : sessionKey == null ? "No usable key" : Saved.Remember ? "Remembered on this PC" : "Session-only key";
     internal string? KeyForTrustedSettings => sessionKey;
     internal bool CanTranscribeAudio => credential != null && Saved.Kind == ProviderKind.OpenAI &&
         !IsChatGpt && OpenAiAudioTranscription.IsSupported(Config);

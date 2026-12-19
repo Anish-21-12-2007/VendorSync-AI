@@ -19,13 +19,27 @@ namespace KYNOVELT.Desktop.Layout.Tests;
 
 public sealed partial class HudSurfaceLayoutTests(LayoutDispatcher host, ITestOutputHelper output) : IClassFixture<LayoutDispatcher>
 {
+    [Fact]
+    public void NormalVendorDeckExposesChromeWithoutFixtures() => host.Run(() =>
+    {
+        var vm = new WorkspaceViewModel(Dispatcher.CurrentDispatcher);
+        var view = new VendorDeck(vm, _ => { }) { DataContext = vm };
+        var root = Page(view, 1280, 820);
+        WaitForTransitions(root);
+        foreach (var name in new[] { "SiteLampBadge", "PortalsLampBadge", "FixturePanel", "DemoReset" })
+            Assert.Equal(Visibility.Collapsed, ((FrameworkElement)view.FindName(name)).Visibility);
+        Fits(ButtonWith(root, "Browser Autopilot"), root, root);
+        Save(root, "normal-dashboard");
+        vm.DisposeAsync().AsTask().GetAwaiter().GetResult();
+    });
+
     [Theory]
     [InlineData(1280, 820)]
     [InlineData(800, 560)]
     public void VendorDeckShowsTrustedControls(int width, int height) => host.Run(() =>
     {
         var vm = new WorkspaceViewModel(Dispatcher.CurrentDispatcher);
-        var view = new VendorDeck(vm, _ => { }) { DataContext = vm };
+        var view = new VendorDeck(vm, _ => { }, demoFixtures: true) { DataContext = vm };
         var root = Page(view, width, height);
         WaitForTransitions(root);
         Fits(ButtonWith(root, "Apex"), root, root);

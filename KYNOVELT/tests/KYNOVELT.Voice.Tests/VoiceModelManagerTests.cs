@@ -52,7 +52,8 @@ public sealed class VoiceModelManagerTests : IDisposable
         }
     }
 
-    [WhisperReleaseFact]
+#if WHISPER_RELEASE_BENCHMARK
+    [Fact]
     public async Task OfficialWhisperReleaseInstallsAndTranscribesItsEnglishFixture()
     {
         string archive = Environment.GetEnvironmentVariable("KYNOVELT_WHISPER_FIXTURE_ARCHIVE")!;
@@ -72,8 +73,10 @@ public sealed class VoiceModelManagerTests : IDisposable
         Assert.NotEmpty(transcript.Text);
         output.WriteLine($"Official Whisper 0.wav: {transcript.Text}");
     }
+#endif
 
-    [ParakeetReleaseFact]
+#if PARAKEET_RELEASE_BENCHMARK
+    [Fact]
     public async Task OfficialParakeetReleaseInstallsAndDecodesTheEnglishFixture()
     {
         string archive = Environment.GetEnvironmentVariable("KYNOVELT_PARAKEET_FIXTURE_ARCHIVE")!;
@@ -120,6 +123,7 @@ public sealed class VoiceModelManagerTests : IDisposable
             Assert.Equal(segments[i], afterFlush[i]);
         output.WriteLine($"Silero returned {segments.Length} disjoint, sample-exact segments from a continuous fixture.");
     }
+#endif
 
     private static float[][] ReadSegments(SherpaOnnxSileroVad vad, float[] stream)
     {
@@ -346,23 +350,5 @@ public sealed class VoiceModelManagerTests : IDisposable
             Assert.Equal(url, request.RequestUri?.AbsoluteUri);
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(File.OpenRead(archive)) });
         }
-    }
-}
-
-public sealed class ParakeetReleaseFactAttribute : FactAttribute
-{
-    public ParakeetReleaseFactAttribute()
-    {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KYNOVELT_PARAKEET_FIXTURE_ARCHIVE")))
-            Skip = "Set KYNOVELT_PARAKEET_FIXTURE_ARCHIVE to the official archive with silero_vad.onnx beside it.";
-    }
-}
-
-public sealed class WhisperReleaseFactAttribute : FactAttribute
-{
-    public WhisperReleaseFactAttribute()
-    {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KYNOVELT_WHISPER_FIXTURE_ARCHIVE")))
-            Skip = "Set KYNOVELT_WHISPER_FIXTURE_ARCHIVE to the official archive with the published test_wavs/0.wav beside it as whisper-0.wav.";
     }
 }

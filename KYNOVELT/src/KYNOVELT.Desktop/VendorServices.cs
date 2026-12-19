@@ -10,9 +10,10 @@ using System.Text.Json.Nodes;
 namespace KYNOVELT.Desktop;
 
 internal sealed record VendorKeys(string Hindsight = "", string Url = "https://api.hindsight.ai",
-    string Bank = "vendorsync-org-bank", string Provider = "local", string Model = "gpt-5.4-mini",
-    string OpenAI = "", string Anthropic = "", string Gemini = "")
+    string Bank = "vendorsync-org-bank", string Provider = "local", string Model = "qwen3:8b",
+    string OpenAI = "", string Anthropic = "", string Gemini = "", string Grok = "")
 {
+    public override string ToString() => "Vendor credentials [redacted]";
     internal static string Vault => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "VendorSync AI", "providers.dpapi");
 
@@ -47,9 +48,11 @@ internal sealed record VendorKeys(string Hindsight = "", string Url = "https://a
         env["HINDSIGHT_BANK_ID"] = Bank;
         env["LLM_PROVIDER"] = Provider;
         env["CHATGPT_MODEL"] = Model;
+        if (Provider == "ollama" && !string.IsNullOrWhiteSpace(Model)) env["OLLAMA_MODEL"] = Model;
         if (Provider == "openai") env["OPENAI_API_KEY"] = OpenAI;
         if (Provider == "anthropic") env["ANTHROPIC_API_KEY"] = Anthropic;
         if (Provider == "gemini") env["GEMINI_API_KEY"] = Gemini;
+        if (Provider == "grok") env["GROK_API_KEY"] = Grok;
     }
 }
 
@@ -96,6 +99,8 @@ internal sealed class VendorServices : IDisposable
         website = Client("website");
     }
 
+    private bool fixturesEnabled;
+
     private Process Launch(string subdir, string program, string args, VendorKeys? keys = null, bool signed = false)
     {
         lifetime.Token.ThrowIfCancellationRequested();
@@ -106,6 +111,7 @@ internal sealed class VendorServices : IDisposable
         foreach (var name in info.Environment.Keys.Where(k => k.EndsWith("_API_KEY") || k.StartsWith("VENDORSYNC_")).ToList())
             info.Environment.Remove(name);
         info.Environment["VENDORSYNC_MANAGED"] = "1";
+        if (fixturesEnabled) info.Environment["VENDORSYNC_DEMO_FIXTURES"] = "1";
         info.Environment["VENDORSYNC_CONFIG"] = Config;
         info.Environment["PYTHONUTF8"] = "1";
         info.Environment["VENDORSYNC_HEADLESS"] = "1";
@@ -147,12 +153,13 @@ internal sealed class VendorServices : IDisposable
         throw new IOException(backend ? "Backend unavailable. Check Python environment or port." : "Portal server unavailable.");
     }
 
-    internal async Task Start(VendorKeys keys)
+    internal async Task Start(VendorKeys keys, bool demoFixtures = false)
     {
+        fixturesEnabled = demoFixtures;
         bool sandbox = Data != Path.Combine(Root, "data");
         if (sandbox && await Healthy(true))
             throw new IOException("Isolated demo requires an unused backend port.");
-        if (!await Healthy(false))
+        if (demoFixtures && !await Healthy(false))
             await Ready(false, Launch("portals", "node.exe", "server.js"));
         if (!await Healthy(true))
         {
@@ -163,7 +170,7 @@ internal sealed class VendorServices : IDisposable
             await Ready(true, process);
         }
         lifetime.Token.ThrowIfCancellationRequested();
-        if (!await Healthy(false, true))
+        if (demoFixtures && !await Healthy(false, true))
             await Ready(false, Launch("test_website", "node.exe", "server.mjs"), true);
         var exe = Path.Combine(Root, "native_watcher", "vendorsync_watcher.exe");
         if (Config == Path.Combine(Root, "services.ini") && Data == Path.Combine(Root, "data"))

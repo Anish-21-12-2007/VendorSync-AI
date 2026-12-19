@@ -23,25 +23,23 @@ internal static class Program
     [STAThread]
     public static int Main(string[] args)
     {
-        if (args is ["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble", "--profile-directory=Profile 7", "https://www.google.com/search?q=C%23%20tips"] &&
+        if (args is ["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble", "--new-window", "--profile-directory=Profile 7", "https://www.google.com/search?q=C%23%20tips"] &&
             File.Exists(Path.Combine(AppContext.BaseDirectory, "test-navigation.fixture")))
         {
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "received.fixture"), string.Join('\n', args));
             return DesktopObjectiveWindow.Run(browser: false, checkbox: true);
         }
 
+        string launchMarker = Path.Combine(AppContext.BaseDirectory, "launch-window.fixture");
+        if (File.Exists(launchMarker) && args.Length >= 5 &&
+            args[0] == "--hide-crash-restore-bubble" && args[1] == "--no-first-run" &&
+            args[2] == "--disable-session-crashed-bubble" && args[3] == "--new-window" &&
+            args[4].StartsWith("--profile-directory=Profile ", StringComparison.Ordinal))
+            return RunMarkedWindow(File.ReadAllText(launchMarker));
+
         if (args.Length == 0 || args is ["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble"])
         {
-            string marker = Path.Combine(AppContext.BaseDirectory, "launch-window.fixture");
-            if (File.Exists(marker))
-                return File.ReadAllText(marker) switch
-                {
-                    "desktop-code" => DesktopObjectiveWindow.Run(browser: false),
-                    "desktop-tab-dialog" => DesktopObjectiveWindow.Run(browser: false, closePrompt: "Close all tabs?"),
-                    "desktop-save-dialog" => DesktopObjectiveWindow.Run(browser: false, closePrompt: "Close all tabs? Unsaved changes will be lost."),
-                    "desktop-chrome" => DesktopObjectiveWindow.Run(browser: true),
-                    _ => RunWindow(["--window", "KYNOVELT isolated provider launch fixture"])
-                };
+            if (File.Exists(launchMarker)) return RunMarkedWindow(File.ReadAllText(launchMarker));
             Console.Error.WriteLine("ProcessFixture requires a mode argument.");
             return 2;
         }
@@ -69,6 +67,15 @@ internal static class Program
         Console.Error.WriteLine($"Unknown mode: {mode}");
         return 2;
     }
+
+    private static int RunMarkedWindow(string marker) => marker switch
+    {
+        "desktop-code" => DesktopObjectiveWindow.Run(browser: false),
+        "desktop-tab-dialog" => DesktopObjectiveWindow.Run(browser: false, closePrompt: "Close all tabs?"),
+        "desktop-save-dialog" => DesktopObjectiveWindow.Run(browser: false, closePrompt: "Close all tabs? Unsaved changes will be lost."),
+        "desktop-chrome" => DesktopObjectiveWindow.Run(browser: true),
+        _ => RunWindow(["--window", "KYNOVELT isolated provider launch fixture"])
+    };
 
     private static int RunEcho(string[] args)
     {

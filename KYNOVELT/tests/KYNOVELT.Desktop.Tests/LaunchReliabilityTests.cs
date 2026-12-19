@@ -74,7 +74,7 @@ public sealed class LaunchReliabilityTests
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(18));
             if (throughExplorer)
             {
-                ExplorerLaunch.Open(pinned, ["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble", "--profile-directory=Profile 7", url], deadline.Token);
+                ExplorerLaunch.Open(pinned, ["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble", "--new-window", "--profile-directory=Profile 7", url], deadline.Token);
                 while (fixturePid == null)
                 {
                     fixturePid = DesktopTarget.LaunchSurfaces(app, false, deadline.Token).FirstOrDefault()?.Pid;
@@ -91,7 +91,7 @@ public sealed class LaunchReliabilityTests
                 using var feedback = JsonDocument.Parse(result.ModelData!);
                 Assert.True(feedback.RootElement.GetProperty("navigationRequested").GetBoolean());
             }
-            Assert.Equal("--hide-crash-restore-bubble\n--no-first-run\n--disable-session-crashed-bubble\n--profile-directory=Profile 7\n" + url, File.ReadAllText(Path.Combine(root.FullName, "received.fixture")));
+            Assert.Equal("--hide-crash-restore-bubble\n--no-first-run\n--disable-session-crashed-bubble\n--new-window\n--profile-directory=Profile 7\n" + url, File.ReadAllText(Path.Combine(root.FullName, "received.fixture")));
         }
         finally
         {
@@ -134,8 +134,8 @@ public sealed class LaunchReliabilityTests
             { ChromeDestination = destination };
         var bound = ChromeProfiles.BindArgument(app, "Profile 7");
         var args = ChromeProfiles.Arguments(bound, ["--profile-directory=Profile 7"]);
-        Assert.Equal(["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble", "--profile-directory=Profile 7", expected], args);
-        Assert.Equal("--hide-crash-restore-bubble --no-first-run --disable-session-crashed-bubble \"--profile-directory=Profile 7\" " + expected, WindowsProcessNative.BuildArguments(args));
+        Assert.Equal(["--hide-crash-restore-bubble", "--no-first-run", "--disable-session-crashed-bubble", "--new-window", "--profile-directory=Profile 7", expected], args);
+        Assert.Equal("--hide-crash-restore-bubble --no-first-run --disable-session-crashed-bubble --new-window \"--profile-directory=Profile 7\" " + expected, WindowsProcessNative.BuildArguments(args));
         Assert.Throws<RejectedRequest>(() => ChromeProfiles.Arguments(bound, ["--profile-directory=Default"]));
         Assert.Throws<RejectedRequest>(() => ApplicationCatalog.ValidateApplicationArguments(app, [expected]));
         Assert.True(ExplorerLaunch.Required(app, false, true));

@@ -91,7 +91,7 @@ void deliver() {
                 break;
             }
         }
-        std::printf("POST /api/ingest-dossier HTTP %lu %s\n", status, name.c_str());
+        std::printf("POST /api/ingest-dossier HTTP %lu %s\n", status, environment(L"VENDORSYNC_TEST_SMALL_BUFFER") == L"1" ? name.c_str() : "[private]");
     }
 }
 
@@ -112,7 +112,7 @@ void enqueue(const fs::path& path) {
         // Creation time can predate a move. QPC provides independent drop-test timing.
         auto us = (ticks(now) - ticks(attr.ftCreationTime)) / 10;
         std::printf("DETECTED creation_to_notice_us=%lld qpc=%lld %s\n",
-                    us, detected.QuadPart, utf8(path.filename().wstring()).c_str());
+                    us, detected.QuadPart, environment(L"VENDORSYNC_TEST_SMALL_BUFFER") == L"1" ? utf8(path.filename().wstring()).c_str() : "[private]");
         std::lock_guard<std::mutex> guard(lockQueue);
         drops.push_back({path, us});
         ready.notify_one();
@@ -157,7 +157,7 @@ int wmain() {
     alignas(DWORD) BYTE buffer[65536];
     // A small buffer makes the real Windows overflow path reproducible in tests.
     const DWORD capacity = environment(L"VENDORSYNC_TEST_SMALL_BUFFER") == L"1" ? 256u : static_cast<DWORD>(sizeof(buffer));
-    std::printf("Watching %s\n", utf8(dir.wstring()).c_str());
+    std::puts("Watching incoming documents");
     for (;;) {
         DWORD bytes = 0;
         if (!ReadDirectoryChangesW(folder, buffer, capacity, FALSE,

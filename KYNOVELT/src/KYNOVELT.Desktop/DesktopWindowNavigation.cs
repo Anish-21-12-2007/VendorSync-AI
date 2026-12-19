@@ -39,7 +39,6 @@ internal sealed partial class DesktopWindowNavigation(DesktopOperations? desktop
     public bool FullLaunchAccess => desktop is { AllowsRoutineFullAccess: true, IsRevoked: false, Capabilities.CanMutate: true };
 
     private string? requestedDirectory;
-    public void UseProfilePicker() => requestedDirectory = null;
     public bool ElevationRequested => WindowsElevation.Requested(userInstruction);
     public bool ElevateApplication(ApprovedApplicationEntry app) => WindowsElevation.RequestedFor(userInstruction, app);
     public Uri? ChromeDestination(ApprovedApplicationEntry app)
@@ -54,7 +53,8 @@ internal sealed partial class DesktopWindowNavigation(DesktopOperations? desktop
     {
         if (!FullLaunchAccess || desktop?.RequestedChromeProfile is not { } name ||
             !Path.GetFileName(app.ExecutablePath).Equals("chrome.exe", StringComparison.OrdinalIgnoreCase)) return null;
-        return requestedDirectory ??= ChromeProfiles.Read(name, desktop.ChromeLocalState).Directory;
+        return requestedDirectory = ChromeProfiles.Read(name, desktop.ChromeLocalState).Directory
+            ?? throw new RejectedRequest("Chrome Local State has no unique match for this profile.");
     }
 
     public void RequireLaunchAccess()
@@ -164,6 +164,7 @@ internal sealed partial class DesktopWindowNavigation(DesktopOperations? desktop
             var before = await worker.RunAsync(ct =>
             {
                 var windows = Discover(ct).Where(candidate => MatchesApplication(app, candidate) && MatchesPrivilege(candidate)).ToArray();
+                if (requestedDirectory != null) return (Windows: windows, Target: (DesktopTarget?)null);
                 foreach (var candidate in windows.Where(w => DesktopTarget.IsForegroundSurface(w)))
                 {
                     var target = active.BindTarget(candidate, [app with { ApprovedByUser = true }], ct);
@@ -198,7 +199,8 @@ internal sealed partial class DesktopWindowNavigation(DesktopOperations? desktop
                         var candidates = Discover(ct)
                             .Select(w => (Window: w, Foreground: DesktopTarget.IsForegroundSurface(w)))
                             .Where(w => IsLaunchWindow(app, w.Window, activation.ProcessId, w.Foreground, before.Windows) &&
-                                MatchesPrivilege(w.Window))
+                                MatchesPrivilege(w.Window) && (!directProfile ||
+                                    !before.Windows.Any(old => SameInstance(old, w.Window))))
                             .OrderByDescending(w => !directProfile && DesktopTarget.IsChromePicker(w.Window.Image, w.Window.Title))
                             .ThenByDescending(w => w.Foreground)
                             .ThenByDescending(w => w.Window.Pid == activation.ProcessId);

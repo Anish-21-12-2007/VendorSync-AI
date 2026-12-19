@@ -80,19 +80,18 @@ public sealed class PolishTests(ITestOutputHelper output)
     {
         public bool FullLaunchAccess => true;
         public bool ElevationRequested => admin;
-        public bool Picker { get; private set; }
+        public int Attempts { get; private set; }
         public string? ChromeProfileDirectory(ApprovedApplicationEntry app) => directory;
-        public void UseProfilePicker() => Picker = true;
         public void RequireLaunchAccess() { }
         public Task<ToolResult> LaunchAsync(ActionDetails details, ApprovedApplicationEntry app,
             Func<CancellationToken, Task<ApplicationActivation>> activate, CancellationToken cancellation) =>
-            Task.FromResult(directory != null && !Picker
+            Task.FromResult(++Attempts == 1 && directory != null
                 ? new ToolResult(ExecutionStatus.Unverified, "Simulated launch failure")
                 : new ToolResult(ExecutionStatus.Verified, "Picker") { RefreshMonitor = true });
     }
 
     [Fact]
-    public async Task ChromeNameAndDirectArgumentThenPickerFallback()
+    public async Task ChromeNamedLaunchNeverFallsBackToAnUnscopedWindow()
     {
         var dir = Directory.CreateTempSubdirectory("KYNOVELT-profile-");
         try
@@ -124,8 +123,8 @@ public sealed class PolishTests(ITestOutputHelper output)
                     Assert.Contains(arg, details.Payload);
                 }
                 var result = await tool.ExecuteAsync(details, new(new(Guid.NewGuid(), Guid.NewGuid()), DateTimeOffset.UtcNow.AddMinutes(1), default));
-                Assert.Equal(name != "missing", host.Picker);
-                Assert.True(result.RefreshMonitor);
+                Assert.Equal(1, host.Attempts);
+                Assert.Equal(name == "missing" ? ExecutionStatus.Verified : ExecutionStatus.Unverified, result.Status);
             }
         }
         finally { dir.Delete(true); }

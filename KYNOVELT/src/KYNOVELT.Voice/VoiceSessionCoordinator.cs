@@ -85,6 +85,7 @@ public sealed class VoiceSessionCoordinator : IDisposable
         currentSpectrum = new float[GetBandCount(this.config)];
 
         this.outputPlayer.Volume = Math.Clamp(this.config.Volume, 0f, 1f);
+        if (inputCapture is WindowsAudioInputCapture windows) windows.CaptureFaulted += CaptureFailed;
         this.inputCapture.FrameCaptured += OnInputFrameCaptured;
         this.inputCapture.AudioLevelChanged += OnInputLevelChanged;
         this.outputPlayer.PlaybackLevelChanged += OnOutputLevelChanged;
@@ -96,7 +97,7 @@ public sealed class VoiceSessionCoordinator : IDisposable
         get { lock (stateGate) return state; }
     }
 
-    public bool IsActive => isListening || State is VoiceSessionState.Listening or VoiceSessionState.Thinking or VoiceSessionState.Speaking;
+    public bool IsActive => isListening || State is VoiceSessionState.Listening or VoiceSessionState.Transcribing or VoiceSessionState.Thinking or VoiceSessionState.Speaking;
     public bool IsListening => isListening;
     public bool IsMuted => isMuted;
     public bool IsSpeechDetected { get { lock (stateGate) return lastSpeechDetected; } }
@@ -108,6 +109,7 @@ public sealed class VoiceSessionCoordinator : IDisposable
     public string ActiveSynthesisBackendName => synthesizer is SherpaOnnxSpeechSynthesizer ? "Sherpa-ONNX Kokoro-82M" : "Windows SAPI";
     public SenseVoiceTranscript? LastTranscript { get; private set; }
     public string? LastAssistantResponse { get; private set; }
+    public string MicrophoneName => (inputCapture as WindowsAudioInputCapture)?.DeviceName ?? "Audio input";
     public long LocalVadFramesProcessed => Interlocked.Read(ref localVadFramesProcessed);
     public long AiTurnsInvoked => Interlocked.Read(ref aiTurnsInvoked);
     public float RecentOutputRms => Volatile.Read(ref recentOutputRms);
@@ -283,7 +285,9 @@ public sealed class VoiceSessionCoordinator : IDisposable
                 consecutiveBargeInFrames = 0;
             }
 
-            TransitionTo(VoiceSessionState.Thinking, turnCts);
+            LastTranscript = null;
+            LastAssistantResponse = null;
+            TransitionTo(VoiceSessionState.Transcribing, turnCts);
             token.ThrowIfCancellationRequested();
             string? cloudText = (!enforceWakeWord || !config.EnableWakeWord || wakeWordArmed) && CloudTranscription is { } cloud
                 ? await cloud(audio, token).ConfigureAwait(false) : null;
@@ -329,6 +333,7 @@ public sealed class VoiceSessionCoordinator : IDisposable
             }
 
             token.ThrowIfCancellationRequested();
+            TransitionTo(VoiceSessionState.Thinking, turnCts);
             TranscriptReady?.Invoke(this, transcript);
             lock (stateGate)
             {
@@ -811,7 +816,12 @@ public sealed class VoiceSessionCoordinator : IDisposable
             foreach (string chunk in chunks)
             {
                 token.ThrowIfCancellationRequested();
-                audio.Add(await synthesizer.SynthesizeAsync(chunk, token).ConfigureAwait(false));
+                try { audio.Add(await synthesizer.SynthesizeAsync(chunk, token).ConfigureAwait(false)); }
+                catch (Exception) when (synthesizer is SherpaOnnxSpeechSynthesizer && !token.IsCancellationRequested)
+                {
+                    using var fallback = new WindowsSpeechSynthesizer(config.EffectiveWindowsVoiceName, config.EffectiveSpeed);
+                    audio.Add(await fallback.SynthesizeAsync(chunk, token).ConfigureAwait(false));
+                }
             }
             Interlocked.Exchange(ref playbackFramesObserved, 0);
             buffered.Volume = Math.Clamp(config.Volume, 0f, 1f);
@@ -855,6 +865,13 @@ public sealed class VoiceSessionCoordinator : IDisposable
         }
 
         EmitZeroSpectrum();
+    }
+
+    private void CaptureFailed(object? sender, Exception error)
+    {
+        if (disposed) return;
+        Faulted?.Invoke(this, error);
+        _ = StopListeningAsync();
     }
 
     private void OnInputLevelChanged(object? sender, float rms)
@@ -903,6 +920,9 @@ public sealed class VoiceSessionCoordinator : IDisposable
             currentState = state;
             captureToken = sessionCts?.Token;
         }
+        // Only explicit task commands and approval speech may overlap a model turn.
+        if (currentState == VoiceSessionState.Transcribing ||
+            currentState == VoiceSessionState.Thinking && ActiveExecution?.Invoke() == null && !ListeningForApproval) return;
         bool isSpeakingOrPlaying = currentState == VoiceSessionState.Speaking || outputPlayer.IsPlaying;
         bool isEchoGated = isSpeakingOrPlaying || IsWithinEchoTail();
 
@@ -1019,6 +1039,8 @@ public sealed class VoiceSessionCoordinator : IDisposable
             _ => null
         };
 
+    private CancellationToken? processingUtterance;
+
     private void QueueCapturedSpeechTurn(EncodedAudio encoded, CancellationToken token)
     {
         Func<SenseVoiceTranscript, CancellationToken, Task<string?>>? handler;
@@ -1079,10 +1101,17 @@ public sealed class VoiceSessionCoordinator : IDisposable
             return;
         }
 
+        lock (stateGate)
+        {
+            if (sessionCts?.Token != token || processingUtterance == token) return;
+            processingUtterance = token;
+        }
         _ = Task.Run(async () =>
         {
             try
             {
+                token.ThrowIfCancellationRequested();
+                vad.Reset();
                 await ProcessAudioTurnInternalAsync(encoded, handler, enforceWakeWord: true, token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
@@ -1092,6 +1121,11 @@ public sealed class VoiceSessionCoordinator : IDisposable
             catch (Exception ex)
             {
                 if (!disposed && !token.IsCancellationRequested) Faulted?.Invoke(this, ex);
+            }
+            finally
+            {
+                lock (stateGate)
+                    if (processingUtterance == token) processingUtterance = null;
             }
         }, CancellationToken.None);
     }
@@ -1338,6 +1372,7 @@ public sealed class VoiceSessionCoordinator : IDisposable
             (oldSession, oldTurn) = DetachListeningLocked();
         }
 
+        if (inputCapture is WindowsAudioInputCapture windows) windows.CaptureFaulted -= CaptureFailed;
         inputCapture.FrameCaptured -= OnInputFrameCaptured;
         inputCapture.AudioLevelChanged -= OnInputLevelChanged;
         outputPlayer.PlaybackLevelChanged -= OnOutputLevelChanged;

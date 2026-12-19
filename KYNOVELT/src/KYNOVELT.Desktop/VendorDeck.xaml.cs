@@ -13,12 +13,13 @@ namespace KYNOVELT.Desktop;
 public partial class VendorDeck : UserControl
 {
     private readonly WorkspaceViewModel vm;
-    private readonly Action<bool> assistant;
+    private readonly Action<string> assistant;
     private readonly CancellationTokenSource lifetime = new();
     private CancellationTokenSource? session, speech;
     private CancellationTokenRegistration stopRegistration;
     private VendorServices? host;
     private VendorKeys keys = new();
+    private readonly bool fixtures;
     private readonly bool demo = Environment.GetCommandLineArgs().Contains("--isolated-demo");
     private readonly string demoId = Guid.NewGuid().ToString("N");
     private int page;
@@ -33,10 +34,19 @@ public partial class VendorDeck : UserControl
         "full_demo" => "Apex → NovaTech → Vertex", _ => "Autopilot"
     };
 
-    internal VendorDeck(WorkspaceViewModel workspace, Action<bool> open)
+    internal VendorDeck(WorkspaceViewModel workspace, Action<string> open, bool demoFixtures = false)
     {
         InitializeComponent();
+        fixtures = demoFixtures;
+        FixturePanel.Visibility = DemoReset.Visibility = SiteLampBadge.Visibility = PortalsLampBadge.Visibility =
+            fixtures ? Visibility.Visible : Visibility.Collapsed;
+        ChromeHome.Visibility = fixtures ? Visibility.Collapsed : Visibility.Visible;
         vm = workspace;
+        vm.ClearSupplierMirror = async () =>
+        {
+            if ((await Host.Post("memory/clear-mirror"))["cleared"]?.GetValue<bool>() != true)
+                throw new InvalidOperationException("Supplier mirror could not be cleared.");
+        };
         assistant = open;
         Display(0);
         Launchers.IsEnabled = false;
@@ -44,13 +54,27 @@ public partial class VendorDeck : UserControl
 
     internal async void Start() => await Guard(async () =>
     {
-        keys = demo ? new() : VendorKeys.Load(VendorKeys.Vault);
+        keys = demo ? new() : VendorKeys.Load(VendorKeys.Vault) with { Bank = "vendorsync-org-bank" };
+        if (!demo) vm.UseVendorMemory(keys);
         Field0.Text = keys.Url;
         Field1.Text = keys.Bank;
         Field6.Text = keys.Model;
-        Provider.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "local", "openai", "anthropic", "gemini" }, keys.Provider));
-        await Connect();
-        if (demo && Environment.GetCommandLineArgs().Contains("--benchmark"))
+        Provider.SelectedIndex = Math.Max(0, Array.IndexOf(new[] { "local", "ollama", "openai", "anthropic", "gemini", "grok" }, keys.Provider));
+        bool diagnostic = demo && Environment.GetCommandLineArgs().Contains("--live-check") &&
+            Environment.GetCommandLineArgs().Contains("--copilot-check");
+        if (!diagnostic) await Connect();
+        if (demo && Environment.GetCommandLineArgs().Contains("--live-check"))
+        {
+            try
+            {
+                await vm.RunLiveCheckAsync(fixtures, FixturePanel.Visibility == Visibility.Visible &&
+                    SiteLampBadge.Visibility == Visibility.Visible && PortalsLampBadge.Visibility == Visibility.Visible,
+                    assistant, lifetime.Token);
+            }
+            finally { vm.RequestExitApplication(); }
+            return;
+        }
+        if (fixtures && demo && Environment.GetCommandLineArgs().Contains("--benchmark"))
             await Benchmark();
     });
 
@@ -101,7 +125,7 @@ public partial class VendorDeck : UserControl
         Notice.Text = "";
         try { await work(); }
         catch (OperationCanceledException) when (closed) { }
-        catch (Exception ex) { Notice.Text = ex.Message; }
+        catch (Exception ex) { Notice.Text = KYNOVELT.Storage.SecretGuard.Redact(ex.Message); }
     }
 
     private async Task Connect()
@@ -118,16 +142,20 @@ public partial class VendorDeck : UserControl
         {
             previous = "";
             KeyStatus.Text = "Saved keys · " + string.Join(" / ", new[] { ("Hindsight", keys.Hindsight),
-                ("OpenAI", keys.OpenAI), ("Anthropic", keys.Anthropic), ("Gemini", keys.Gemini) }
+                ("OpenAI", keys.OpenAI), ("Anthropic", keys.Anthropic), ("Gemini", keys.Gemini), ("Grok", keys.Grok) }
                 .Where(x => x.Item2.Length > 0).Select(x => x.Item1).DefaultIfEmpty("None"));
             host = new(data: demo ? Path.Combine(VendorServices.Locate(), ".runtime", demoId) : null);
-            await host.Start(keys);
+            var config = vm.Hindsight?.Config;
+            await host.Start(demo || config == null ? keys : keys with
+                { Hindsight = config.ApiKey, Url = config.ApiUrl, Bank = config.BankId }, fixtures);
             ct.ThrowIfCancellationRequested();
-            _ = Watch(host, ct);
+            if (fixtures) _ = Watch(host, ct);
             _ = Refresh(host, ct);
         }
         catch
         {
+            host?.Dispose();
+            host = null;
             Connection.Text = "Offline · check Settings";
             BackendLamp.Foreground = Brushes.IndianRed;
             throw;
@@ -160,8 +188,8 @@ public partial class VendorDeck : UserControl
             try
             {
                 var backend = await bridge.Healthy(true);
-                var portals = await bridge.Healthy(false);
-                var website = await bridge.Healthy(false, true);
+                var portals = fixtures && await bridge.Healthy(false);
+                var website = fixtures && await bridge.Healthy(false, true);
                 ct.ThrowIfCancellationRequested();
                 Brush Lamp(bool ready) => ready ? Brushes.MediumSeaGreen : Brushes.IndianRed;
                 BackendLamp.Foreground = Lamp(backend);
@@ -172,7 +200,7 @@ public partial class VendorDeck : UserControl
                 Launchers.IsEnabled = backend && portals && !active && !vm.Busy;
                 if (!backend) throw new IOException();
                 var health = await bridge.Get("health", ct);
-                Connection.Text = (health["hindsight_mode"]!.ToString() == "live_cloud" ? "Hindsight Cloud" : "Local mirror") +
+                Connection.Text = (health["hindsight_mode"]!.ToString() == "live_cloud" ? "Hindsight Cloud" : "Local Mirror") +
                     (bridge.OwnBackend ? "" : " · External backend, settings pending");
                 var metrics = await bridge.Get("metrics", ct);
                 var counts = metrics["question_curve"]!.AsArray();
@@ -228,11 +256,13 @@ public partial class VendorDeck : UserControl
             Row(Timeline, Portal(entry!["portal"]?.ToString()), entry["step"]!.ToString().Replace('_',' '));
         if (Timeline.Children.Count == 0) Row(Timeline, "No active run", "Choose a portal or run the full sequence.");
         SetQuestion(paused ? null : state["pending"] as JsonObject);
-        if (state["error"] != null) Notice.Text = state["error"]!.ToString();
+        if (state["error"] != null) Notice.Text = "Run interrupted. Check services and review the current portal.";
         if (!vm.VendorActive || state["run_id"] == null || (runId != null && state["run_id"]!.ToString() != runId)) return;
         runId = state["run_id"]!.ToString();
         vm.VendorProgress(Status.Text);
         if (active) return;
+        if (step == "completed" && spokenAnswer) _ = vm.ConfirmSupplierAsync(lifetime.Token);
+        spokenAnswer = false;
         stopRegistration.Dispose();
         vm.EndVendor(step switch { "completed" => "Verified", "stopped" => "Cancelled", _ => "Unverified" },
             $"{step} · " + string.Join(", ", state["results"]!.AsArray().Select(x => x!["vendor_code"])));
@@ -266,22 +296,26 @@ public partial class VendorDeck : UserControl
         try
         {
             var text = await vm.ListenForSupplier(Question.Text, token);
-            if (id == questionId && !token.IsCancellationRequested && text.Length > 0) await Offer(id, text);
+            if (id == questionId && !token.IsCancellationRequested && text.Length > 0) await Offer(id, text, spoken: true);
         }
         catch (OperationCanceledException) { }
         catch (Exception) { if (id == questionId) Hint.Text = "Voice unavailable. Type your answer."; }
     }
 
-    private Task Offer(string? id, string text) => Guard(async () =>
+    private bool spokenAnswer;
+    private Task Offer(string? id, string text, bool spoken = false) => Guard(async () =>
     {
         if (id == null || string.IsNullOrWhiteSpace(text)) return;
+        spokenAnswer = spoken;
         await Host.Post("runs/answer", new { question_id = id, answer = text.Trim() });
     });
 
     private async void Run(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
+        if (!fixtures) return;
         var mode = (string)((Button)sender).Tag;
         var token = vm.BeginVendor(mode, Portal(mode));
+        spokenAnswer = false;
         Launchers.IsEnabled = false;
         try
         {
@@ -322,7 +356,12 @@ public partial class VendorDeck : UserControl
     {
         Rules.Children.Clear();
         Events.Children.Clear();
-        foreach (var rule in dossier["rules"]!.AsArray()) Row(Rules, "Learned rule", rule!["rule"]!.ToString());
+        if (demo)
+        {
+            Row(Rules, "Synthetic demo", "Northwind Paper · Example supplier");
+            Row(Rules, "Example rule", "Use uppercase purchase order codes.");
+        }
+        else Row(Rules, "Saved rules", $"{dossier["rules"]!.AsArray().Count} rules · Private content hidden");
         foreach (var ev in data["events"]!.AsArray().Reverse().Take(100))
         {
             var layer = ev!["source"]?.ToString() == "cpp_native_watcher" ? "cpp_native_watcher" : ev["layer"]!.ToString();
@@ -330,7 +369,7 @@ public partial class VendorDeck : UserControl
                 layer switch { "company_data" => Brushes.MediumSeaGreen, "workflow_pref" => Brushes.CornflowerBlue,
                     "portal_rule" => Brushes.DarkOrange, "cpp_native_watcher" => Brushes.MediumOrchid, _ => null });
         }
-        if (Events.Children.Count == 0) Row(Events, "Memory stream", "Run a portal to view Hindsight activity.");
+        if (Events.Children.Count == 0) Row(Events, "Memory stream", "No backend activity yet.");
     }
 
     private void ShowFacts(JsonNode data)
@@ -368,7 +407,7 @@ public partial class VendorDeck : UserControl
             Row(Audit, Portal(record["portal_name"]!.ToString()) + "\n" + record["vendor_code"],
                 $"{DateTimeOffset.Parse(record["timestamp"]!.ToString()).LocalDateTime:g}\n{record["elapsed_seconds"]} s   ·   {record["questions_asked"]} questions", button: open);
         }
-        if (Audit.Children.Count == 0) Row(Audit, "No receipts yet", "Completed submissions appear here.");
+        if (Audit.Children.Count == 0) Row(Audit, "No receipts yet", "Saved receipts appear here.");
     }
 
     private async void AutoChanged(object sender, RoutedEventArgs e) => await Guard(async () =>
@@ -393,25 +432,44 @@ public partial class VendorDeck : UserControl
             await Host.Post("reset-demo", new { cold_start = true });
     });
     private async void Restart(object sender, RoutedEventArgs e) => await Guard(Connect);
+    private void ProviderChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Field6 == null || Provider.SelectedItem is not ComboBoxItem item) return;
+        string? selected = item.Content?.ToString();
+        string current = Field6.Text.Trim();
+        if (selected == "ollama" && (string.IsNullOrWhiteSpace(current) || current is "gpt-5.4-mini" or "gemini-2.5-flash" or "grok-3-mini"))
+            Field6.Text = "qwen3:8b";
+        else if (selected == "gemini" && (string.IsNullOrWhiteSpace(current) || current is "qwen3:8b" or "gpt-5.4-mini" or "grok-3-mini"))
+            Field6.Text = "gemini-2.5-flash";
+        else if (selected == "grok" && (string.IsNullOrWhiteSpace(current) || current is "qwen3:8b" or "gpt-5.4-mini" or "gemini-2.5-flash"))
+            Field6.Text = "grok-3-mini";
+    }
+
     private async void Save(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (demo || active || starting) throw new InvalidOperationException("Save settings in a normal session with services idle.");
         string Key(PasswordBox box, string old) => box.Password.Length > 0 ? box.Password.Trim() : old;
         var updated = new VendorKeys(Key(Field2, keys.Hindsight), Field0.Text.Trim(), Field1.Text.Trim(),
             ((ComboBoxItem)Provider.SelectedItem).Content.ToString()!, Field6.Text.Trim(),
-            Key(Field3, keys.OpenAI), Key(Field4, keys.Anthropic), Key(Field5, keys.Gemini));
+            Key(Field3, keys.OpenAI), Key(Field4, keys.Anthropic), Key(Field5, keys.Gemini), Key(GrokKey, keys.Grok));
+        if (updated.Provider is "gemini" or "grok")
+            updated = updated with { Model = updated.Provider == "gemini" ? "gemini-2.5-flash" : "grok-3-mini" };
+        else if (updated.Provider == "ollama" && (string.IsNullOrWhiteSpace(updated.Model) || updated.Model == "gpt-5.4-mini"))
+            updated = updated with { Model = "qwen3:8b" };
+        Field6.Text = updated.Model;
         if (updated.Url != keys.Url && updated.Hindsight.Length > 0 && Field2.Password.Length == 0)
             throw new InvalidOperationException("Re-enter the Hindsight key for the new destination.");
         updated.Save(VendorKeys.Vault);
         keys = updated;
-        Field2.Clear(); Field3.Clear(); Field4.Clear(); Field5.Clear();
+        vm.UseVendorMemory(keys);
+        Field2.Clear(); Field3.Clear(); Field4.Clear(); Field5.Clear(); GrokKey.Clear();
         await Connect();
     });
     private async void Forget(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
         if (demo || active || starting || !Confirm("Remove the saved VendorSync provider settings?")) return;
         File.Delete(VendorKeys.Vault);
-        Field2.Clear(); Field3.Clear(); Field4.Clear(); Field5.Clear();
+        Field2.Clear(); Field3.Clear(); Field4.Clear(); Field5.Clear(); GrokKey.Clear();
         keys = new();
         Start();
         await Task.CompletedTask;
@@ -431,15 +489,20 @@ public partial class VendorDeck : UserControl
 
     private async void OpenWebsite(object sender, RoutedEventArgs e) => await Guard(async () =>
     {
+        if (!fixtures) return;
         if (!await Host.Healthy(false, true)) throw new IOException("Test website unavailable. Restart services in Settings.");
         Process.Start(new ProcessStartInfo(Host.Website.AbsoluteUri) { UseShellExecute = true });
     });
 
-    private void MoreSettings(object sender, RoutedEventArgs e) => assistant(true);
+    private void MoreSettings(object sender, RoutedEventArgs e) => assistant("Settings");
     private void Navigate(object sender, RoutedEventArgs e) => Display(int.Parse((string)((Button)sender).Tag));
     private void Display(int index)
     {
-        if (index == 4) { if (!vm.Busy) assistant(false); return; }
+        if (index is 4 or 6 or 7)
+        {
+            if (!vm.Busy) assistant(index switch { 6 => "BrowserAutopilot", 7 => "Memory", _ => "Conversation" });
+            return;
+        }
         page = index;
         previous = "";
         Title.Text = new[] { "Autopilot", "Memory & Rules  /  Hindsight", "Company Dossier & Vault", "Audit & Receipts", "", "Settings" }[page];
@@ -447,7 +510,7 @@ public partial class VendorDeck : UserControl
         for (int i = 0; i < panels.Length; i++)
         {
             if (panels[i] is { } target) target.Visibility = i == page ? Visibility.Visible : Visibility.Collapsed;
-            var button = (Button)Navigation.Children[i];
+            var button = Navigation.Children.OfType<Button>().Single(b => (string)b.Tag == i.ToString());
             if (i == page) button.SetResourceReference(BackgroundProperty, "RailSelect");
             else button.ClearValue(BackgroundProperty);
         }

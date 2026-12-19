@@ -1,6 +1,7 @@
 """The JSON packet is authoritative. Keep a compact CSV index for exports."""
 import csv
 import json
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -21,13 +22,33 @@ def folder(preference):
     return path
 
 
+def public_packet(result):
+    """Keep measurements and receipt IDs. Omit answers, free text and source paths."""
+    packet = {k: result[k] for k in (*COLUMNS, "success", "scrape_ms", "fields_mapped")
+              if isinstance(result.get(k), (int, float, bool))}
+    for key in ("portal_name", "vendor_code"):
+        value = str(result.get(key, ""))
+        packet[key] = value if re.fullmatch(r"(?:portal-\d+|kyc|procurement|[A-Z]{2,10}-[A-Za-z0-9-]{1,48})", value) else "[private]"
+    packet["submitted_fields"] = {k: "[private]" for k in (result.get("submitted_fields") or {})
+                                  if re.fullmatch(r"[a-z][a-z0-9_]{0,60}", k)}
+    packet["learned_rule_count"] = len(result.get("learned_rules") or [])
+    attachments = {}
+    for field, path in (result.get("attachments") or {}).items():
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,60}", field):
+            continue
+        match = re.match(r"(?i)^(GST_Registration|Cancelled_Cheque|ISO|gst|demo-only-vendor-document)", Path(str(path)).name)
+        attachments[field] = (match.group(1) if match else "document") + ".pdf"
+    packet["attachments"] = attachments
+    return packet
+
+
 def save(result, run_id, preference):
     target = folder(preference)
     target.mkdir(exist_ok=True, parents=True)
     history = get_settings().submissions_history_path
     now = datetime.now(timezone.utc)
     path = target / (now.strftime("%Y%m%dT%H%M%S") + "-" + uuid4().hex + ".json")
-    packet = dict(result, timestamp=now.isoformat(), run_id=run_id, receipt=str(path))
+    packet = dict(public_packet(result), timestamp=now.isoformat(), run_id=run_id, receipt=path.name)
     temp = path.with_suffix(".tmp")
     temp.write_text(json.dumps(packet, indent=2, ensure_ascii=False), encoding="utf-8")
     temp.replace(path)
@@ -37,7 +58,7 @@ def save(result, run_id, preference):
         if stream.tell() == 0:
             writer.writeheader()
         writer.writerow({k: packet.get(k) for k in COLUMNS})
-    return {k: packet.get(k) for k in COLUMNS}
+    return {**{k: packet.get(k) for k in COLUMNS}, "receipt": str(path)}
 
 
 def list_receipts(preference):

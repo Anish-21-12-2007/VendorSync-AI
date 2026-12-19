@@ -7,6 +7,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from urllib.parse import urlparse
+
 from dotenv import dotenv_values, load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parent
@@ -24,6 +26,18 @@ def _as_bool(value: str | None, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _normalize_ollama_base_url(raw: str | None) -> str:
+    candidate = (raw or "").strip().rstrip("/")
+    if not candidate:
+        return "http://localhost:11434/v1"
+    parsed = urlparse(candidate)
+    if parsed.scheme not in {"http", "https"} or (parsed.hostname or "").lower() not in {"localhost", "127.0.0.1", "::1"}:
+        return "http://localhost:11434/v1"
+    if not parsed.path.strip("/"):
+        return f"{candidate}/v1"
+    return candidate
+
+
 @dataclass(frozen=True)
 class Settings:
     """Runtime settings loaded from backend/.env and environment variables."""
@@ -39,6 +53,8 @@ class Settings:
     company_dossier_path: Path
     submissions_history_path: Path
     local_memory_mirror_path: Path
+    ollama_base_url: str = "http://localhost:11434/v1"
+    ollama_model: str = "qwen3:8b"
 
     @property
     def is_hindsight_cloud_configured(self) -> bool:
@@ -50,7 +66,7 @@ def _hindsight_key() -> str:
     url = os.getenv("HINDSIGHT_API_URL", "https://api.hindsight.ai").strip().rstrip("/")
     if os.getenv("VENDORSYNC_HINDSIGHT_ENV") == "1" and url == "https://api.hindsight.ai":
         values = dotenv_values(BACKEND_DIR / ".env", encoding="utf-8-sig", interpolate=False)
-        return (values.get("HINDSIGHT_API_KEY") or "").strip() or key
+        return key or (values.get("HINDSIGHT_API_KEY") or "").strip()
     return key
 
 
@@ -61,16 +77,28 @@ def get_settings() -> Settings:
     if not session_path.is_absolute():
         session_path = BACKEND_DIR / session_path
 
+    ollama_base_url = _normalize_ollama_base_url(os.getenv("OLLAMA_BASE_URL"))
+    ollama_model = os.getenv("OLLAMA_MODEL", "qwen3:8b").strip() or "qwen3:8b"
+
+    raw_provider = os.getenv("LLM_PROVIDER", "").strip()
+    provider = raw_provider or "ollama"
+    if raw_provider in {"", "chatgpt_login"}:
+        if os.getenv("GEMINI_API_KEY"):
+            provider = "gemini"
+        elif os.getenv("GROK_API_KEY") or os.getenv("XAI_API_KEY"):
+            provider = "grok"
     return Settings(
         hindsight_api_key=_hindsight_key(),
         hindsight_api_url=os.getenv("HINDSIGHT_API_URL", "https://api.hindsight.ai").strip().rstrip("/"),
         hindsight_bank_id=os.getenv("HINDSIGHT_BANK_ID", "vendorsync-org-bank").strip() or "vendorsync-org-bank",
-        llm_provider=os.getenv("LLM_PROVIDER", "chatgpt_login").strip() or "chatgpt_login",
-        chatgpt_model=os.getenv("CHATGPT_MODEL", "gpt-5.4-mini").strip() or "gpt-5.4-mini",
+        llm_provider=provider,
+        chatgpt_model={"gemini": "gemini-2.5-flash", "grok": "grok-3-mini", "ollama": ollama_model}.get(provider) or os.getenv("CHATGPT_MODEL", "").strip() or "gpt-5.4-mini",
         chatgpt_session_file=session_path,
         backend_port=PORT,
         cold_start_mode=_as_bool(os.getenv("COLD_START_MODE"), default=True),
         company_dossier_path=PROJECT_DIR / "data/company_dossier.json",
         submissions_history_path=DATA_DIR / "submissions_history.csv",
-        local_memory_mirror_path=(DATA_DIR if os.getenv("VENDORSYNC_DATA") else BACKEND_DIR) / ".local_memory_mirror.json",
+        local_memory_mirror_path=(DATA_DIR if os.getenv("VENDORSYNC_DATA") else BACKEND_DIR) / (".demo_memory_mirror.json" if os.getenv("VENDORSYNC_DEMO_FIXTURES") == "1" else ".local_memory_mirror.json"),
+        ollama_base_url=ollama_base_url,
+        ollama_model=ollama_model,
     )

@@ -206,6 +206,9 @@ internal static class DesktopMonitorCapture
     internal static bool ProtectedWindow(string process, string title, string windowClass) =>
         process.ToLowerInvariant() is "credentialuibroker" or "consent" or "logonui" or "keepass" or "keepassxc" or
             "bitwarden" or "1password" or "dashlane" or "lastpass" ||
+        process.Equals("KYNOVELT.Desktop", StringComparison.OrdinalIgnoreCase) ||
+        title.Contains("Google Forms", StringComparison.OrdinalIgnoreCase) ||
+        title.Contains("docs.google.com/forms", StringComparison.OrdinalIgnoreCase) ||
         windowClass is "Credential Dialog Xaml Host" or "CredentialUIBroker" ||
         InteractiveActionSafety.IsProtectedSurface(title) ||
         title.Contains("Windows Hello", StringComparison.OrdinalIgnoreCase) ||

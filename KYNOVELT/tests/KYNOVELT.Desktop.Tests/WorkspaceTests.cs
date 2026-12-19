@@ -113,7 +113,7 @@ public partial class WorkspaceTests(ITestOutputHelper output)
     {
         await using var vm = Workspace(new(), false);
         var form = vm.Form;
-        Assert.Equal(new[] { "OpenAI", "Anthropic (Claude)", "Google Gemini" }, form.Presets.Select(p => p.Label));
+        Assert.Equal(new[] { "Ollama (Local)", "Google Gemini", "Grok (xAI)", "OpenAI", "Anthropic (Claude)" }, form.Presets.Select(p => p.Label));
         form.Kind = ProviderKind.Gemini;
         form.Model = "gemini-3.1-flash-lite";
         Assert.Equal(ApiProtocol.Gemini, form.Build().Protocol);

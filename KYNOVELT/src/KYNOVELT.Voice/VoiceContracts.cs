@@ -9,6 +9,7 @@ public enum VoiceSessionState
 {
     Idle,
     Listening,
+    Transcribing,
     Thinking,
     Speaking,
     Interrupted
@@ -148,9 +149,10 @@ public sealed record VoiceSessionConfig(
     int SpectrumBandCount = 32,
     string RecognitionLanguage = "en",
     EnglishSpeechModel EnglishModel = EnglishSpeechModel.Auto,
-    string? Vocabulary = null)
+    string? Vocabulary = null,
+    bool PreferLowLatencyCpu = false)
 {
-    public const int DefaultEndSilenceMs = 1100;
+    public const int DefaultEndSilenceMs = 1000;
     public const float MinSpeed = 0.75f;
     public const float MaxSpeed = 1.5f;
 

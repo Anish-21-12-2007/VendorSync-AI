@@ -68,28 +68,35 @@ public sealed class WindowsAudioInputCapture : IAudioInputCapture
     public event EventHandler<float>? AudioLevelChanged;
     public event EventHandler<Exception>? CaptureFaulted;
 
+    public string DeviceName { get; private set; } = "";
+    public bool LoopbackDiagnostic { get; init; }
+
+    private static List<(string Id, string Name)> Devices(MMDeviceEnumerator enumerator)
+    {
+        var devices = new List<(string Id, string Name)>();
+        void Add(MMDevice device)
+        {
+            using (device)
+                if (devices.All(d => d.Id != device.ID)) devices.Add((device.ID, device.FriendlyName));
+        }
+        foreach (var role in new[] { Role.Communications, Role.Console, Role.Multimedia })
+        {
+            if (enumerator.HasDefaultAudioEndpoint(DataFlow.Capture, role))
+                Add(enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, role));
+        }
+        foreach (MMDevice device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
+            Add(device);
+        return devices;
+    }
+
     public static IReadOnlyList<string> GetInputDevices()
     {
         try
         {
             using var enumerator = new MMDeviceEnumerator();
-            var names = new List<string>();
-            if (enumerator.HasDefaultAudioEndpoint(DataFlow.Capture, Role.Console))
-            {
-                using var primary = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
-                names.Add(primary.FriendlyName);
-                foreach (MMDevice device in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
-                {
-                    using (device)
-                        if (device.ID != primary.ID) names.Add(device.FriendlyName);
-                }
-            }
-            return names.AsReadOnly();
+            return Devices(enumerator).Select(d => d.Name).ToArray();
         }
-        catch
-        {
-            return [];
-        }
+        catch { return []; }
     }
 
     public Task StartAsync(CancellationToken cancellation = default)
@@ -128,43 +135,29 @@ public sealed class WindowsAudioInputCapture : IAudioInputCapture
         {
             token.ThrowIfCancellationRequested();
             using var enumerator = new MMDeviceEnumerator();
-            using var device = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Console);
-            using var capture = new WasapiCapture(device, useEventSync: true, audioBufferMillisecondsLength: FrameDurationMs);
-            WaveFormat mix = capture.WaveFormat;
-            SourceFormat = new(mix.SampleRate, mix.Channels, mix.BitsPerSample);
-            var converter = new MicrophonePcmConverter(mix);
-            var stopped = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
-            int frameBytes = SampleRate * FrameDurationMs / 1000 * sizeof(short);
-            byte[] frame = new byte[frameBytes];
-            int filled = 0;
-            capture.RecordingStopped += (_, args) => stopped.TrySetResult(args.Exception);
-            capture.DataAvailable += (_, args) =>
+            if (LoopbackDiagnostic)
             {
-                if (token.IsCancellationRequested) return;
-                ReadOnlySpan<byte> pcm = converter.Convert(args.Buffer.AsSpan(0, args.BytesRecorded));
-                while (!pcm.IsEmpty && !token.IsCancellationRequested)
+                using var loopback = new WasapiLoopbackCapture();
+                await PumpAsync(loopback, "Windows speaker loopback", ready, token).ConfigureAwait(false);
+                return;
+            }
+            Exception? failure = null;
+            foreach (var candidate in Devices(enumerator))
+            {
+                token.ThrowIfCancellationRequested();
+                try
                 {
-                    int count = Math.Min(pcm.Length, frame.Length - filled);
-                    pcm[..count].CopyTo(frame.AsSpan(filled));
-                    filled += count;
-                    pcm = pcm[count..];
-                    if (filled != frame.Length) continue;
-
-                    float rms = PcmAudioUtilities.CalculateRms(frame);
-                    AudioLevelChanged?.Invoke(this, rms);
-                    FrameCaptured?.Invoke(this, new AudioFrameEventArgs(frame, rms, SampleRate, DateTimeOffset.UtcNow));
-                    frame = new byte[frameBytes];
-                    filled = 0;
+                    using var device = enumerator.GetDevice(candidate.Id);
+                    using var capture = new WasapiCapture(device, useEventSync: false, audioBufferMillisecondsLength: FrameDurationMs);
+                    await PumpAsync(capture, candidate.Name, ready, token).ConfigureAwait(false);
+                    return;
                 }
-            };
-
-            capture.StartRecording();
-            using var registration = token.Register(capture.StopRecording);
-            isCapturing = true;
-            ready.TrySetResult();
-            Exception? error = await stopped.Task.ConfigureAwait(false);
-            if (error is not null && !token.IsCancellationRequested)
-                CaptureFaulted?.Invoke(this, error);
+                catch (Exception ex) when (!ready.Task.IsCompleted && !token.IsCancellationRequested)
+                {
+                    failure = ex;
+                }
+            }
+            throw new InvalidOperationException("No working recording device. Check Windows microphone access.", failure);
         }
         catch (Exception ex)
         {
@@ -182,6 +175,56 @@ public sealed class WindowsAudioInputCapture : IAudioInputCapture
                 workerTask = null;
             }
         }
+    }
+
+    private async Task PumpAsync(WasapiCapture capture, string name, TaskCompletionSource ready, CancellationToken token)
+    {
+        WaveFormat mix = capture.WaveFormat;
+        SourceFormat = new(mix.SampleRate, mix.Channels, mix.BitsPerSample);
+        var converter = new MicrophonePcmConverter(mix);
+        var stopped = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        int frameBytes = SampleRate * FrameDurationMs / 1000 * sizeof(short);
+        byte[] frame = new byte[frameBytes];
+        int filled = 0;
+        var firstPacket = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (LoopbackDiagnostic) firstPacket.TrySetResult();
+        capture.RecordingStopped += (_, args) => stopped.TrySetResult(args.Exception);
+        capture.DataAvailable += (_, args) =>
+        {
+            if (token.IsCancellationRequested) return;
+            ReadOnlySpan<byte> pcm = converter.Convert(args.Buffer.AsSpan(0, args.BytesRecorded));
+            while (!pcm.IsEmpty && !token.IsCancellationRequested)
+            {
+                int count = Math.Min(pcm.Length, frame.Length - filled);
+                pcm[..count].CopyTo(frame.AsSpan(filled));
+                filled += count;
+                pcm = pcm[count..];
+                if (filled != frame.Length) continue;
+
+                firstPacket.TrySetResult();
+                float rms = PcmAudioUtilities.CalculateRms(frame);
+                AudioLevelChanged?.Invoke(this, rms);
+                FrameCaptured?.Invoke(this, new AudioFrameEventArgs(frame, rms, SampleRate, DateTimeOffset.UtcNow));
+                frame = new byte[frameBytes];
+                filled = 0;
+            }
+        };
+
+        DeviceName = name;
+        capture.StartRecording();
+        using var registration = token.Register(capture.StopRecording);
+        var started = await Task.WhenAny(firstPacket.Task, stopped.Task, Task.Delay(2500, token)).ConfigureAwait(false);
+        if (started != firstPacket.Task && !token.IsCancellationRequested)
+        {
+            capture.StopRecording();
+            throw new InvalidOperationException("No microphone frames received.");
+        }
+        token.ThrowIfCancellationRequested();
+        isCapturing = true;
+        ready.TrySetResult();
+        Exception? error = await stopped.Task.ConfigureAwait(false);
+        if (error is not null && !token.IsCancellationRequested)
+            CaptureFaulted?.Invoke(this, error);
     }
 
     public void Dispose()

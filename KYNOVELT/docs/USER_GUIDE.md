@@ -10,19 +10,21 @@ Follow the [desktop setup](../../README.md). A green dot indicates a running ser
 
 Drop supplemental records in **VENDORSYNC_AI/data/incoming**. Review their status before selecting **Promote to Active Facts** to merge. Auto-promotion is for trusted files when idle. Check inbox entries received during a run and promote them manually. Place upload PDFs in **data/pdfs**. Use names such as GST, PAN, ISO, SOC2, W9 and bank letter. Replace files when switching suppliers. Unmatched fields may use the marked demo PDF.
 
-**Autopilot** runs headless browser sessions. Answer the amber question using a hint, typing or Voice mode. The first accepted answer is retained. Pause takes effect at a runner checkpoint. Stop cancels the workflow. Emergency stop latches the workspace. Start a new Assistant conversation to re-enable it.
+**Browser Autopilot** opens forms in visible Chrome. Use Chat to provide labeled answers or correct previous answers. Review the fields in Chrome before choosing Submit.
 
-**Memory & Rules** displays layer and provenance. Reset restores sample facts and clears learned rules. **Audit & Receipts** opens JSON packets. Summaries are saved alongside each packet and data/submissions_history.csv indexes the submissions.
+With `--demo-fixtures`, **Autopilot** also offers headless sample runs. Answer the amber question using a hint, typing or Voice mode. The first accepted answer is retained. Pause takes effect at a runner checkpoint. Stop cancels the workflow. Emergency stop latches the workspace. Start a new Assistant conversation to re-enable it.
+
+**Memory & Rules** displays layer and provenance. In fixture mode, Reset restores sample facts and clears learned rules. **Audit & Receipts** opens JSON packets. Summaries are saved alongside each packet and data/submissions_history.csv indexes the submissions.
 
 **Settings → API Keys & Providers** manages optional Hindsight and LLM keys. Use a dedicated Hindsight bank and provider-compatible model. Changing the Hindsight destination requires re-entering its key. At the default cloud URL the backend reads HINDSIGHT_API_KEY from backend/.env first. Forgetting saved credentials removes the procurement vault only. Restart owned services after changing the file. Existing Assistant profiles are separate. Choose **Assistant, voice & appearance** for the original assistant configuration.
 
 ## Local testing website
 
-Open **Autopilot → Open testing website** for the [local testing portal](http://127.0.0.1:3010/). Run **Test procurement** to exercise validation and **Test KYC** for supplier and bank documents. Live inspector shows current facts, confirmations, filenames and rejected submissions. Clearing test submissions leaves the supplier and desktop audit trail intact. Use synthetic data. Local processes can access the inspector.
+Launch with `--demo-fixtures` and open **Autopilot → Open testing website** for the [local testing portal](http://127.0.0.1:3010/). Run **Test procurement** to exercise validation and **Test KYC** for supplier and bank documents. Live inspector shows current facts, confirmations, filenames and rejected submissions. Clearing test submissions leaves the supplier and desktop audit trail intact. Use synthetic data. Local processes can access the inspector.
 
 ## Assistant
 
-Use the sidebar Autopilot button to return to procurement.
+Chat opens with the local Ollama model. Use **Settings → API Keys & Providers** to switch providers. With the voice pack installed, automatic recognition uses the CPU alongside Ollama. In Voice mode, **Start Listening** sends recognized speech to the selected provider. To review first, enable the draft-only option. Typed chat stays silent. Use the sidebar Autopilot button to return to procurement.
 
 ## Finding your way around
 
@@ -67,14 +69,10 @@ Select **Voice core** on the home screen. Use the expand button in the compact w
 
 Open **Settings → Voice & Audio** to see the current speech engine and speaker. Check whether cloud transcription is enabled before sharing microphone audio.
 
-1. **Whisper Large-v3-Turbo (Optional High-Accuracy Model):**
-   - Download `ggml-large-v3-turbo-q8_0.bin` and place it in:
-     ```text
-     %LOCALAPPDATA%\VendorSync AI\models\whisper\ggml-large-v3-turbo-q8_0.bin
-     ```
-   - VendorSync AI automatically detects the model and uses CUDA when available, falling back to CPU cleanly.
-2. **Parakeet TDT / Voice Pack:**
-   - Click **Download VendorSync AI Voice Pack** to install the offline English Parakeet TDT STT and Kokoro TTS weights.
+1. **Local voice with Ollama**
+   Choose Automatic recognition and install SenseVoice with the multilingual voice option. The local assistant uses SenseVoice on the CPU when available. Voice activity detection waits for 1.1 seconds of silence. Short commands such as “Hi” can be shorter than 200 ms. The voice pack supplies Silero activity detection and Kokoro synthesis. Windows speech synthesis is the fallback.
+2. **Other recognition options**
+   The English download offers Whisper Small EN or Parakeet. In other provider modes, automatic recognition can also detect an optional Whisper Turbo model at `%LOCALAPPDATA%\KYNOVELT\models\whisper\ggml-large-v3-turbo-q8_0.bin`.
 3. **Custom Vocabulary & Names:**
    - Add domain terms, project names, or corrections (one per line, or `heard -> intended` such as `git hub -> GitHub`) in **Custom Vocabulary & Names** to bias transcription accuracy.
 4. **3-Second Mic Diagnostic:**
