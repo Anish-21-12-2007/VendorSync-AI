@@ -4,6 +4,22 @@
 
 Native .NET 10 WPF procurement workspace for Windows. The desktop manages FastAPI and the C++ file watcher. Browser Autopilot uses Chrome DevTools Protocol (CDP). The optional local fixtures use Node and Playwright. Hindsight retains facts, preferences and portal rules. A local mirror supports offline runs.
 
+## Demo Video & Screenshots
+
+- **[Watch Full 90s Demo Video (MP4)](docs/media/vendorsync_demo.mp4)**
+
+### VendorSync AI Memory & Rules
+![VendorSync AI Memory & Rules](docs/media/01_hero_vendorsync.png)
+
+### Cross-Chat Hindsight Memory Recall
+![Cross-Chat Hindsight Memory Recall](docs/media/02_memory_recall.png)
+
+### 11-Field Supplier Form Auto-Filled via Chrome CDP
+![11-Field Supplier Form Auto-Filled via Chrome CDP](docs/media/03_chrome_11fields_filled.png)
+
+### Browser Autopilot Hindsight Verification
+![Browser Autopilot Hindsight Verification](docs/media/04_autopilot_hindsight_verified.png)
+
 ## Key features
 
 - **Chat-to-CDP 11-field autofill** — Paste multi-line `Label: Value` / `- Label: Value` vendor details or issue natural overrides (e.g., `"for Name go for Tony ok"`) directly in Chat. `HindsightWorkspace.cs` filters out conversational instructions (`IsConversationalInstruction`, `IsLikelyRawFieldAnswer`), parses strictly line-by-line with canonical key mapping (`ExtractChatFormAnswers`, `CanonicalizeChatFieldKey`) so values never bleed across lines, validates field types and local `.pdf` paths (`IsValidLocalAttachmentPath`), saves facts to Hindsight Cloud, and fills all 11 inputs visibly via Chrome CDP — including both PDF attachments via `DOM.setFileInputFiles` — with DOM readback verification and without auto-submitting.
