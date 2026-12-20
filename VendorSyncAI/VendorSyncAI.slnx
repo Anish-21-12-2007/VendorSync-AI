@@ -1,0 +1,20 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/VendorSyncAI.Core/VendorSyncAI.Core.csproj" />
+    <Project Path="src/VendorSyncAI.Desktop/VendorSyncAI.Desktop.csproj" />
+    <Project Path="src/VendorSyncAI.Providers/VendorSyncAI.Providers.csproj" />
+    <Project Path="src/VendorSyncAI.Security/VendorSyncAI.Security.csproj" />
+    <Project Path="src/VendorSyncAI.Storage/VendorSyncAI.Storage.csproj" />
+    <Project Path="src/VendorSyncAI.Tools/VendorSyncAI.Tools.csproj" />
+    <Project Path="src/VendorSyncAI.Voice/VendorSyncAI.Voice.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Fixtures/ProcessFixture/ProcessFixture.csproj" />
+    <Project Path="tests/Fixtures/AttendedWork/AttendedWork.csproj" />
+    <Project Path="tests/VendorSyncAI.Desktop.Layout.Tests/VendorSyncAI.Desktop.Layout.Tests.csproj" />
+    <Project Path="tests/VendorSyncAI.Desktop.Tests/VendorSyncAI.Desktop.Tests.csproj" />
+    <Project Path="tests/VendorSyncAI.Voice.Tests/VendorSyncAI.Voice.Tests.csproj" />
+  </Folder>
+  <Project Path="prototypes/VendorSyncAI.ExecutionProof/VendorSyncAI.ExecutionProof.csproj" />
+  <Project Path="tests/VendorSyncAI.ExecutionProof.Tests/VendorSyncAI.ExecutionProof.Tests.csproj" />
+</Solution>

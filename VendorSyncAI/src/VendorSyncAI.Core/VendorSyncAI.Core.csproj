@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="VendorSyncAI.Tools" />
+    <InternalsVisibleTo Include="VendorSyncAI.Desktop" />
+    <InternalsVisibleTo Include="VendorSyncAI.Desktop.Tests" />
+    <InternalsVisibleTo Include="VendorSyncAI.ExecutionProof.Tests" />
+  </ItemGroup>
+</Project>

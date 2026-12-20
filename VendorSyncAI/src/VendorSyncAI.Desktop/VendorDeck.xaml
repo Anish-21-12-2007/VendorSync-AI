@@ -1,0 +1,161 @@
+<UserControl x:Class="VendorSyncAI.Desktop.VendorDeck"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+ Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" FontSize="14">
+ <UserControl.Resources>
+  <Style x:Key="Card" TargetType="Border">
+   <Setter Property="Background" Value="{DynamicResource Surface}"/>
+   <Setter Property="BorderBrush" Value="{DynamicResource Line}"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="CornerRadius" Value="12"/>
+   <Setter Property="Padding" Value="20"/>
+   <Setter Property="Margin" Value="0,0,0,16"/>
+  </Style>
+  <Style x:Key="Heading" TargetType="TextBlock">
+   <Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,0,0,12"/>
+  </Style>
+  <Style x:Key="Hint" TargetType="TextBlock">
+   <Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,4,0,8"/>
+  </Style>
+  <Style x:Key="Nav" TargetType="Button" BasedOn="{StaticResource RailButton}">
+   <Setter Property="Height" Value="44"/><Setter Property="Margin" Value="0,2"/>
+   <Setter Property="HorizontalContentAlignment" Value="Left"/>
+   <Setter Property="Padding" Value="13,6"/><Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource Action}">
+   <Setter Property="Margin" Value="0,3,8,3"/><Setter Property="Padding" Value="15,9"/>
+  </Style>
+  <Style x:Key="Number" TargetType="TextBlock">
+   <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="24"/>
+  </Style>
+ </UserControl.Resources>
+ <Grid>
+  <Grid.ColumnDefinitions><ColumnDefinition Width="222"/><ColumnDefinition/></Grid.ColumnDefinitions>
+  <Border Background="{DynamicResource MicaRail}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0" Padding="13,18">
+   <DockPanel>
+    <StackPanel DockPanel.Dock="Bottom">
+     <Button Content="Emergency stop" Command="{Binding Emergency}" Style="{StaticResource HudDangerButton}"/>
+     <TextBlock Text="Ctrl + Shift + F12" Style="{StaticResource Hint}" HorizontalAlignment="Center"/>
+    </StackPanel>
+    <StackPanel>
+     <StackPanel Orientation="Horizontal" Margin="8,0,0,30"><Image Source="{StaticResource BrandMark}" Width="34"/>
+      <TextBlock Text="VendorSync AI" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/></StackPanel>
+     <TextBlock Text="OPERATIONS" Style="{StaticResource Hint}" Margin="12,0,0,8"/>
+     <StackPanel x:Name="Navigation">
+      <Button Style="{StaticResource Nav}" Click="Navigate" Tag="0"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE768;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Autopilot"/></StackPanel></Button>
+<Button Style="{StaticResource Nav}" Click="Navigate" Tag="1"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8F1;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Memory &amp; Rules"/></StackPanel></Button>
+<Button Style="{StaticResource Nav}" Click="Navigate" Tag="2"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8B7;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Company Dossier"/></StackPanel></Button>
+<Button Style="{StaticResource Nav}" Click="Navigate" Tag="3"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9F9;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Audit &amp; Receipts"/></StackPanel></Button>
+<Button Style="{StaticResource Nav}" Click="Navigate" Tag="4"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BD;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Chat / Assistant"/></StackPanel></Button>
+<Button Style="{StaticResource Nav}" Click="Navigate" Tag="6"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BD;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Browser Autopilot"/></StackPanel></Button>
+<Button Style="{StaticResource Nav}" Click="Navigate" Tag="5"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Settings"/></StackPanel></Button>
+     </StackPanel>
+    </StackPanel>
+   </DockPanel>
+  </Border>
+  <DockPanel Grid.Column="1">
+   <StackPanel DockPanel.Dock="Top">
+    <DockPanel Height="46">
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" shell:WindowChrome.IsHitTestVisibleInChrome="True">
+      <Button FontFamily="Segoe MDL2 Assets" Content="&#xE921;" Tag="0" Click="Chrome" Style="{StaticResource GhostButton}" Width="44" ToolTip="Minimize"/><Button FontFamily="Segoe MDL2 Assets" Content="&#xE922;" Tag="1" Click="Chrome" Style="{StaticResource GhostButton}" Width="44" ToolTip="Maximize or restore"/><Button FontFamily="Segoe MDL2 Assets" Content="&#xE8BB;" Tag="2" Click="Chrome" Style="{StaticResource GhostButton}" Width="44" ToolTip="Close"/>
+     </StackPanel>
+     <TextBlock Text="Enterprise Autonomous Onboarding &amp; Operations" Style="{StaticResource Hint}" VerticalAlignment="Center" Margin="28,0,0,0" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+    </DockPanel>
+    <WrapPanel Margin="28,6,16,10">
+     <Border Background="{DynamicResource Subtle}" CornerRadius="14" Padding="11,5" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock x:Name="BackendLamp" Text="● " Foreground="#F59E0B"/><TextBlock Text="Backend" FontSize="12"/></StackPanel></Border><Border x:Name="PortalsLampBadge" Background="{DynamicResource Subtle}" CornerRadius="14" Padding="11,5" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock x:Name="PortalsLamp" Text="● " Foreground="#F59E0B"/><TextBlock Text="Portals" FontSize="12"/></StackPanel></Border><Border Background="{DynamicResource Subtle}" CornerRadius="14" Padding="11,5" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock x:Name="WatcherLamp" Text="● " Foreground="#F59E0B"/><TextBlock Text="Watcher" FontSize="12"/></StackPanel></Border>
+     <Border x:Name="SiteLampBadge" Background="{DynamicResource Subtle}" CornerRadius="14" Padding="11,5" Margin="0,0,8,0"><StackPanel Orientation="Horizontal"><TextBlock x:Name="SiteLamp" Text="● " Foreground="#F59E0B"/><TextBlock Text="Test site" FontSize="12"/></StackPanel></Border>
+     <TextBlock x:Name="Connection" Style="{StaticResource Hint}" Margin="8,4,0,0"/>
+    </WrapPanel>
+    <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="{DynamicResource Alert}" Margin="28,0,24,0"/>
+   </StackPanel>
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" x:Name="Scroll">
+    <StackPanel Margin="28,8,28,22">
+     <TextBlock x:Name="Title" Text="Autopilot" FontSize="29" FontWeight="SemiBold" Margin="0,0,0,18"/>
+     <Border x:Name="Review" Visibility="Collapsed" Style="{StaticResource Card}" BorderBrush="#F59E0B">
+      <StackPanel>
+       <TextBlock x:Name="Question" TextWrapping="Wrap" Style="{StaticResource Heading}"/>
+       <TextBlock x:Name="Hint" Style="{StaticResource Hint}"/>
+       <DockPanel><Button DockPanel.Dock="Right" Click="Answer" Content="Submit answer" Style="{StaticResource Primary}"/>
+        <Button DockPanel.Dock="Right" Click="UseHint" Content="Use hint" x:Name="HintButton"/>
+        <TextBox x:Name="Reply" KeyDown="AnswerKey" Margin="0,0,10,0" Padding="9" VerticalContentAlignment="Center"/></DockPanel>
+      </StackPanel>
+     </Border>
+     <StackPanel x:Name="Pilot">
+      <Border x:Name="ChromeHome" Style="{StaticResource Card}">
+       <StackPanel>
+        <TextBlock Text="Work in Chrome" Style="{StaticResource Heading}"/>
+        <TextBlock Text="Open a website or fill a form in a visible Chrome window. Review the results before submitting." Style="{StaticResource Hint}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+        <WrapPanel>
+         <Button Content="Browser Autopilot" Tag="6" Click="Navigate" Style="{StaticResource Primary}" Margin="0,0,10,6"/>
+         <Button Content="Chat / Assistant" Tag="4" Click="Navigate" Margin="0,0,0,6"/>
+        </WrapPanel>
+        <TextBlock Text="{Binding LearnedChromeProfileLabel}" Style="{StaticResource Hint}" Margin="0,10,0,0"/>
+       </StackPanel>
+      </Border>
+      <StackPanel x:Name="FixturePanel">
+      <Border Style="{StaticResource Card}">
+       <StackPanel>
+        <DockPanel><CheckBox DockPanel.Dock="Right" Content="Voice mode" x:Name="Voice" Click="VoiceChanged"/>
+         <TextBlock Text="Supplier onboarding" Style="{StaticResource Heading}"/></DockPanel>
+        <TextBlock x:Name="Supplier" Style="{StaticResource Hint}"/>
+        <WrapPanel x:Name="Launchers" Margin="0,5,0,12">
+         <Button Content="Run all three  →" Tag="full_demo" Style="{StaticResource Primary}" Click="Run" Margin="0,3,10,3" Padding="18,10"/>
+         <Button Content="Apex" Tag="portal-1" Click="Run"/>
+         <Button Content="NovaTech" Tag="portal-2" Click="Run"/>
+         <Button Content="Vertex" Tag="portal-3" Click="Run"/>
+         <Button x:Name="Kyc" Content="Test KYC" Tag="kyc" Click="Run"/>
+         <Button x:Name="Stress" Content="Test procurement" Tag="procurement" Click="Run"/>
+        </WrapPanel>
+        <Button Content="Open testing website  ↗" Click="OpenWebsite" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,0,0,10"/>
+        <Separator Background="{DynamicResource Line}"/>
+        <DockPanel Margin="0,8,0,0">
+         <Button DockPanel.Dock="Right" x:Name="StopButton" Content="Stop" Click="Stop" IsEnabled="False"/>
+         <Button DockPanel.Dock="Right" x:Name="PauseButton" Content="Pause" Click="Pause" IsEnabled="False"/>
+         <StackPanel VerticalAlignment="Center"><TextBlock x:Name="Status" Text="Connecting…" FontWeight="SemiBold"/>
+          <TextBlock x:Name="Speed" Style="{StaticResource Hint}"/></StackPanel>
+        </DockPanel>
+       </StackPanel>
+      </Border>
+      <UniformGrid Columns="4">
+       <Border Style="{StaticResource Card}" Padding="13" Margin="0,0,10,16"><StackPanel><TextBlock Text="Questions per run" Style="{StaticResource Hint}"/><TextBlock Style="{StaticResource Number}" x:Name="Curve" Text="—"/></StackPanel></Border><Border Style="{StaticResource Card}" Padding="13" Margin="0,0,10,16"><StackPanel><TextBlock Text="Hours saved · est." Style="{StaticResource Hint}"/><TextBlock Style="{StaticResource Number}" x:Name="Saved" Text="—"/></StackPanel></Border><Border Style="{StaticResource Card}" Padding="13" Margin="0,0,10,16"><StackPanel><TextBlock Text="Auto-recoveries" Style="{StaticResource Hint}"/><TextBlock Style="{StaticResource Number}" x:Name="Recovered" Text="—"/></StackPanel></Border><Border Style="{StaticResource Card}" Padding="13" Margin="0,0,0,16"><StackPanel><TextBlock Text="Average fill" Style="{StaticResource Hint}"/><TextBlock Style="{StaticResource Number}" x:Name="Fill" Text="—"/></StackPanel></Border>
+      </UniformGrid>
+      <Border Style="{StaticResource Card}"><StackPanel>
+       <TextBlock Text="Run timeline" Style="{StaticResource Heading}"/>
+       <StackPanel x:Name="Timeline"/>
+      </StackPanel></Border>
+     </StackPanel>
+     </StackPanel>
+     <StackPanel x:Name="Memory" Visibility="Collapsed">
+      <Button Content="Assistant memory &amp; documents" Click="Navigate" Tag="7"/>
+      <WrapPanel x:Name="DemoReset"><Button Content="Reset demo to cold start" Click="Reset"/><TextBlock Text="Clears active facts and learned rules. Receipts are kept." Style="{StaticResource Hint}"/></WrapPanel>
+      <StackPanel x:Name="Rules" Margin="0,14"/>
+      <StackPanel x:Name="Events"/>
+     </StackPanel>
+     <StackPanel x:Name="Dossier" Visibility="Collapsed">
+      <WrapPanel><Button Content="Import Company Dataset (JSON / CSV / PDF)" Click="Import" Style="{StaticResource Primary}"/>
+       <CheckBox x:Name="Auto" Content="Auto-promote new drops" Margin="15,6" Click="AutoChanged"/></WrapPanel>
+      <TextBlock Text="Watcher inbox" Style="{StaticResource Heading}" Margin="0,24,0,8"/>
+      <StackPanel x:Name="Inbox"/>
+      <TextBlock Text="Active facts" Style="{StaticResource Heading}" Margin="0,22,0,8"/>
+      <StackPanel x:Name="Facts"/>
+     </StackPanel>
+     <StackPanel x:Name="Audit" Visibility="Collapsed"/>
+     <StackPanel x:Name="Preferences" Visibility="Collapsed">
+      <WrapPanel><Button Content="Restart services" x:Name="RestartButton" Click="Restart"/><Button Content="API Keys &amp; Providers" Click="MoreSettings"/></WrapPanel>
+      <TextBlock Text="API Keys &amp; Providers" Style="{StaticResource Heading}" Margin="0,22,0,2"/>
+      <TextBlock Style="{StaticResource Hint}" Text="The desktop and managed backend share the same Hindsight bank. Saved Hindsight credentials override .env. Forget removes saved keys only. Saving encrypts settings for Windows and restarts services. Supplier data goes to configured providers."/>
+      <Border Style="{StaticResource Card}"><StackPanel>
+       <TextBlock Text="HINDSIGHT_API_URL" Style="{StaticResource Hint}"/><TextBox x:Name="Field0" Padding="8" Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Margin="0,0,0,8"/><TextBlock Text="HINDSIGHT_BANK_ID" Style="{StaticResource Hint}"/><TextBox x:Name="Field1" IsReadOnly="True" Padding="8" Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Margin="0,0,0,8"/><TextBlock Text="HINDSIGHT_API_KEY" Style="{StaticResource Hint}"/><PasswordBox x:Name="Field2" Padding="8" Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Margin="0,0,0,8"/><TextBlock Text="OPENAI_API_KEY" Style="{StaticResource Hint}"/><PasswordBox x:Name="Field3" Padding="8" Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Margin="0,0,0,8"/><TextBlock Text="ANTHROPIC_API_KEY" Style="{StaticResource Hint}"/><PasswordBox x:Name="Field4" Padding="8" Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Margin="0,0,0,8"/><TextBlock Text="GEMINI_API_KEY" Style="{StaticResource Hint}"/><PasswordBox x:Name="Field5" Padding="8" Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Margin="0,0,0,8"/><TextBlock Text="GROK_API_KEY / XAI_API_KEY" Style="{StaticResource Hint}"/><PasswordBox x:Name="GrokKey" Padding="8" Margin="0,0,0,8"/><TextBlock Text="Model (automatic for Gemini and Grok)" Style="{StaticResource Hint}"/><TextBox x:Name="Field6" Padding="8" Background="{DynamicResource ShellBase}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}" Margin="0,0,0,8"/>
+       <ComboBox x:Name="Provider" SelectedIndex="0" SelectionChanged="ProviderChanged"><ComboBoxItem Content="local"/><ComboBoxItem Content="ollama"/><ComboBoxItem Content="openai"/><ComboBoxItem Content="anthropic"/><ComboBoxItem Content="gemini"/><ComboBoxItem Content="grok"/></ComboBox>
+       <TextBlock x:Name="KeyStatus" Style="{StaticResource Hint}"/>
+       <WrapPanel><Button Content="Save with Windows DPAPI" Click="Save" Style="{StaticResource Primary}"/><Button Content="Forget saved keys" Click="Forget"/></WrapPanel>
+      </StackPanel></Border>
+     </StackPanel>
+    </StackPanel>
+   </ScrollViewer>
+  </DockPanel>
+ </Grid>
+</UserControl>

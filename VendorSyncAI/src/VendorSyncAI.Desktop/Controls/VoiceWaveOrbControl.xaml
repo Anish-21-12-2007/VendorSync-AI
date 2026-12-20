@@ -1,0 +1,160 @@
+<UserControl x:Class="VendorSyncAI.Desktop.Controls.VoiceWaveOrbControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             UseLayoutRounding="False" SnapsToDevicePixels="False"
+             IsHitTestVisible="False" Focusable="False">
+    <Viewbox Stretch="Uniform">
+        <Canvas x:Name="Stage" Width="360" Height="220" ClipToBounds="False">
+            <!-- Soft ambient glow behind orb & waves -->
+            <Ellipse x:Name="AmbientGlow" Canvas.Left="60" Canvas.Top="-10" Width="240" Height="240"
+                     RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform>
+                    <ScaleTransform x:Name="GlowScale" ScaleX="1" ScaleY="1" />
+                </Ellipse.RenderTransform>
+                <Ellipse.Fill>
+                    <RadialGradientBrush>
+                        <GradientStop x:Name="GlowInner" Color="#665B4BFF" Offset="0" />
+                        <GradientStop x:Name="GlowMid" Color="#2C5B4BFF" Offset="0.45" />
+                        <GradientStop Color="#00090E1C" Offset="1" />
+                    </RadialGradientBrush>
+                </Ellipse.Fill>
+            </Ellipse>
+
+            <!-- Smooth animated audio waves moving up and down around the circle -->
+            <Path x:Name="WaveGlow" StrokeThickness="7" Opacity="0.22"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                <Path.Stroke>
+                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                        <GradientStop Color="#005B4BFF" Offset="0" />
+                        <GradientStop x:Name="WaveGlowColorA" Color="#FF5B4BFF" Offset="0.28" />
+                        <GradientStop x:Name="WaveGlowColorB" Color="#FF9E94FF" Offset="0.5" />
+                        <GradientStop x:Name="WaveGlowColorC" Color="#FF5B4BFF" Offset="0.72" />
+                        <GradientStop Color="#005B4BFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Path.Stroke>
+            </Path>
+
+            <Path x:Name="WaveBack" StrokeThickness="2" Opacity="0.48"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                <Path.Stroke>
+                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                        <GradientStop Color="#006D5EFF" Offset="0" />
+                        <GradientStop x:Name="WaveBackColor" Color="#FF8B7FFF" Offset="0.5" />
+                        <GradientStop Color="#006D5EFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Path.Stroke>
+            </Path>
+
+            <Path x:Name="WaveMid" StrokeThickness="2.2" Opacity="0.72"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                <Path.Stroke>
+                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                        <GradientStop Color="#007C6DFF" Offset="0" />
+                        <GradientStop x:Name="WaveMidColorA" Color="#FF5B4BFF" Offset="0.24" />
+                        <GradientStop x:Name="WaveMidColorB" Color="#FFB7C2FF" Offset="0.5" />
+                        <GradientStop x:Name="WaveMidColorC" Color="#FF5B4BFF" Offset="0.76" />
+                        <GradientStop Color="#007C6DFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Path.Stroke>
+            </Path>
+
+            <Path x:Name="WaveFront" StrokeThickness="2.6" Opacity="0.96"
+                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round">
+                <Path.Stroke>
+                    <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                        <GradientStop Color="#00FFFFFF" Offset="0" />
+                        <GradientStop x:Name="WaveFrontColorA" Color="#FF7C6DFF" Offset="0.22" />
+                        <GradientStop x:Name="WaveFrontColorB" Color="#FFFFFFFF" Offset="0.5" />
+                        <GradientStop x:Name="WaveFrontColorC" Color="#FF7C6DFF" Offset="0.78" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Path.Stroke>
+            </Path>
+
+            <!-- Concentric subtle pulse rings around the centered circle -->
+            <Ellipse x:Name="OuterPulseRing" Canvas.Left="118" Canvas.Top="48" Width="124" Height="124"
+                     StrokeThickness="1.2" Opacity="0.34" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform>
+                    <ScaleTransform x:Name="OuterRingScale" ScaleX="1" ScaleY="1" />
+                </Ellipse.RenderTransform>
+                <Ellipse.Stroke>
+                    <SolidColorBrush x:Name="OuterRingStroke" Color="#8C7EFF" />
+                </Ellipse.Stroke>
+            </Ellipse>
+
+            <Ellipse x:Name="InnerPulseRing" Canvas.Left="131" Canvas.Top="61" Width="98" Height="98"
+                     StrokeThickness="1.5" Opacity="0.52" RenderTransformOrigin="0.5,0.5">
+                <Ellipse.RenderTransform>
+                    <ScaleTransform x:Name="InnerRingScale" ScaleX="1" ScaleY="1" />
+                </Ellipse.RenderTransform>
+                <Ellipse.Stroke>
+                    <SolidColorBrush x:Name="InnerRingStroke" Color="#B6AEFF" />
+                </Ellipse.Stroke>
+            </Ellipse>
+
+            <!-- Single centered glowing circle -->
+            <Grid x:Name="CenterOrb" Canvas.Left="140" Canvas.Top="70" Width="80" Height="80"
+                  RenderTransformOrigin="0.5,0.5">
+                <Grid.RenderTransform>
+                    <ScaleTransform x:Name="OrbScale" ScaleX="1" ScaleY="1" />
+                </Grid.RenderTransform>
+
+                <!-- Soft halo rim -->
+                <Ellipse Margin="-4">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop x:Name="OrbRimGlow" Color="#556B5CFF" Offset="0.65" />
+                            <GradientStop Color="#005B4BFF" Offset="1" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+
+                <!-- Core sphere -->
+                <Ellipse>
+                    <Ellipse.Fill>
+                        <RadialGradientBrush Center="0.38,0.32" GradientOrigin="0.35,0.28" RadiusX="0.72" RadiusY="0.72">
+                            <GradientStop x:Name="OrbCoreLight" Color="#FFC8C2FF" Offset="0" />
+                            <GradientStop x:Name="OrbCoreMain" Color="#FF5B4BFF" Offset="0.48" />
+                            <GradientStop x:Name="OrbCoreDeep" Color="#FF24188A" Offset="1" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                    <Ellipse.Stroke>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#99FFFFFF" Offset="0" />
+                            <GradientStop x:Name="OrbEdgeColor" Color="#668C7EFF" Offset="0.6" />
+                            <GradientStop Color="#33261C7A" Offset="1" />
+                        </LinearGradientBrush>
+                    </Ellipse.Stroke>
+                    <Ellipse.StrokeThickness>1.2</Ellipse.StrokeThickness>
+                </Ellipse>
+
+                <!-- Delicate top specular highlight -->
+                <Ellipse Margin="14,9,20,42" Opacity="0.28">
+                    <Ellipse.Fill>
+                        <RadialGradientBrush>
+                            <GradientStop Color="#FFFFFFFF" Offset="0" />
+                            <GradientStop Color="#00FFFFFF" Offset="1" />
+                        </RadialGradientBrush>
+                    </Ellipse.Fill>
+                </Ellipse>
+
+                <!-- Minimal center mic indicator -->
+                <TextBlock FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="22"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="#FFFFFF" Opacity="0.95">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Text" Value="&#xE720;" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding OrbState, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="muted">
+                                    <Setter Property="Text" Value="&#xEC54;" />
+                                    <Setter Property="Opacity" Value="0.7" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
+        </Canvas>
+    </Viewbox>
+</UserControl>

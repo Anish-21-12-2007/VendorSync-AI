@@ -1,0 +1,170 @@
+<UserControl x:Class="VendorSyncAI.Desktop.BrowserAutopilotView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24,18" MaxWidth="1040">
+            <DockPanel Margin="0,0,0,14">
+                <Border DockPanel.Dock="Right" Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="14" Padding="11,5" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Ellipse Width="7" Height="7" Margin="0,0,7,0" VerticalAlignment="Center">
+                            <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                    <Setter Property="Fill" Value="{DynamicResource HudWarning}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsHindsightCloudActive}" Value="True">
+                                            <Setter Property="Fill" Value="{DynamicResource HudOnline}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Ellipse.Style>
+                        </Ellipse>
+                        <TextBlock Text="{Binding HindsightModeLabel}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <StackPanel>
+                    <TextBlock Text="VISIBLE CHROME · CROSS-FORM LEARNING" Style="{StaticResource HudHeaderTag}" />
+                    <TextBlock Text="Browser Autopilot" Style="{StaticResource Heading}" Margin="0,2,0,0" />
+                    <TextBlock Text="Open a Google Form or web form in a visible Chrome window. VendorSync AI recalls answers from Hindsight Cloud or the Local Mirror, asks only for new fields, and remembers them for future forms."
+                               Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                </StackPanel>
+            </DockPanel>
+
+            <!-- Target URL & Launch Card -->
+            <Border Style="{StaticResource HudGlowCard}" Margin="0,0,0,14">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,8">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding LearnedChromeProfileLabel}" FontSize="11.5" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" />
+                        <TextBlock Text="TARGET FORM OR WEBSITE URL" Style="{StaticResource HudHeaderTag}" VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="Open &amp; Analyze" Command="{Binding AutopilotAnalyzeCommand}"
+                                Style="{StaticResource Primary}" Margin="10,0,0,0" Padding="16,8"
+                                AutomationProperties.Name="Open and analyze URL" />
+                        <TextBox x:Name="UrlInput" Text="{Binding AutopilotUrlInput,UpdateSourceTrigger=PropertyChanged}"
+                                 KeyDown="UrlKeyDown" Padding="10,8" FontSize="13.5"
+                                 Background="{DynamicResource HudInputBg}" Foreground="{DynamicResource Ink}"
+                                 BorderBrush="{DynamicResource Line}" VerticalContentAlignment="Center"
+                                 AutomationProperties.Name="Autopilot target URL" />
+                    </DockPanel>
+
+                    <WrapPanel Margin="0,0,0,10">
+                        <CheckBox Content="Try signed-in Chrome first" IsChecked="{Binding AttachSignedIn}" Margin="0,5,15,4"
+                                  ToolTip="Uses Chrome remote debugging if enabled. Otherwise a dedicated Chrome window opens automatically."/>
+                        <TextBox x:Name="LinkLabel" Width="155" MaxLength="80" Margin="0,0,8,4" Padding="6,4" ToolTip="Optional label (defaults to domain)" AutomationProperties.Name="Optional link label"/>
+                        <Button x:Name="SaveLinkButton" Content="+ Save Link" Click="SaveLink" Style="{StaticResource Action}" Margin="0,0,8,4"/>
+                        <Button Visibility="{Binding DemoFixturesEnabled, Converter={StaticResource Visible}}" Content="Localhost KYC (:3010/kyc)" Tag="http://localhost:3010/kyc" Click="UsePresetUrl" Style="{StaticResource Action}" Margin="0,0,8,4" Padding="10,5" FontSize="12" />
+                        <Button Visibility="{Binding DemoFixturesEnabled, Converter={StaticResource Visible}}" Content="Localhost Procurement (:3010/procurement)" Tag="http://localhost:3010/procurement" Click="UsePresetUrl" Style="{StaticResource Action}" Margin="0,0,8,4" Padding="10,5" FontSize="12" />
+                        <Button Content="Clear URL" Click="ClearUrl" Style="{StaticResource GhostButton}" Margin="0,0,8,4" Padding="10,5" FontSize="12" />
+                    </WrapPanel>
+
+                    <TextBlock Text="Saved Links" Style="{StaticResource HudHeaderTag}" Margin="0,0,0,6"/>
+                    <ItemsControl x:Name="LinkChips" ItemsSource="{Binding SavedLinks}" Margin="0,0,0,8">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,8,4">
+                                <Button Content="{Binding Label}" MaxWidth="230" Click="OpenLink" Style="{StaticResource Action}" IsEnabled="{Binding DataContext.AutopilotCanInteract, RelativeSource={RelativeSource AncestorType=ItemsControl}}"/>
+                                <Button Content="&#215;" Click="RemoveLink" AutomationProperties.Name="Delete saved link" Style="{StaticResource GhostButton}" Padding="7,2"/>
+                            </StackPanel>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Border Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="11,8">
+                        <DockPanel>
+                            <Border DockPanel.Dock="Right" Background="{DynamicResource HudCyanWash}" CornerRadius="10" Padding="9,3" VerticalAlignment="Center" Margin="10,0,0,0">
+                                <TextBlock Text="{Binding AutopilotSummaryBadge}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Accent}" />
+                            </Border>
+                            <StackPanel>
+                                <TextBlock Text="{Binding AutopilotStatusText}" FontSize="13" FontWeight="Medium" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding AutopilotChromeStatus}" FontSize="11.5" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <!-- Detected Fields & Questions -->
+            <Border Style="{StaticResource HudCard}" Visibility="{Binding AutopilotHasFields,Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,12">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Content="Fill &amp; Save" Command="{Binding AutopilotFillAndSaveCommand}"
+                                    Style="{StaticResource Primary}" Margin="0,0,8,0" Padding="14,7" />
+                            <Button Content="Submit Form in Chrome" Command="{Binding AutopilotSubmitFormCommand}"
+                                    Style="{StaticResource Action}" Padding="14,7" />
+                        </StackPanel>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="DETECTED FORM QUESTIONS" Style="{StaticResource HudHeaderTag}" />
+                            <TextBlock Text="{Binding AutopilotPageTitle}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <ItemsControl ItemsSource="{Binding AutopilotFields}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource Subtle}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="8" Padding="12,10" Margin="0,0,0,8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="1.1*" />
+                                            <ColumnDefinition Width="14" />
+                                            <ColumnDefinition Width="1.4*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <WrapPanel>
+                                                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" FontSize="13.5" TextWrapping="Wrap" />
+                                                <TextBlock Text=" *" Foreground="{DynamicResource HudWarning}" FontWeight="Bold"
+                                                           Visibility="{Binding Required,Converter={StaticResource Visible}}" />
+                                            </WrapPanel>
+                                            <WrapPanel Margin="0,4,0,0">
+                                                <Border CornerRadius="6" Padding="7,2" Margin="0,0,6,0">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="{DynamicResource HudWarningBg}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsAutoFilled}" Value="True">
+                                                                    <Setter Property="Background" Value="{DynamicResource HudOnlineBg}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <TextBlock Text="{Binding SourceBadge}" FontSize="11" FontWeight="SemiBold">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Foreground" Value="{DynamicResource HudWarning}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsAutoFilled}" Value="True">
+                                                                        <Setter Property="Foreground" Value="{DynamicResource HudOnline}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                </Border>
+                                                <TextBlock Text="{Binding CanonicalKey}" FontFamily="Cascadia Code, Consolas" FontSize="10.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                            </WrapPanel>
+                                        </StackPanel>
+
+                                        <Grid Grid.Column="2" VerticalAlignment="Center">
+                                            <TextBox Text="{Binding Value,UpdateSourceTrigger=PropertyChanged}"
+                                                     Visibility="{Binding IsTextInput,Converter={StaticResource Visible}}"
+                                                     Padding="9,6" Background="{DynamicResource HudInputBg}" Foreground="{DynamicResource Ink}"
+                                                     BorderBrush="{DynamicResource Line}" />
+                                            <ComboBox ItemsSource="{Binding Options}" Text="{Binding Value,UpdateSourceTrigger=PropertyChanged}"
+                                                      IsEditable="True"
+                                                      Visibility="{Binding HasOptions,Converter={StaticResource Visible}}" />
+                                            <DockPanel Visibility="{Binding IsFile,Converter={StaticResource Visible}}">
+                                                <Button DockPanel.Dock="Right" Content="Browse…" Click="PickFileForField" Style="{StaticResource Action}" Margin="6,0,0,0" Padding="10,5" />
+                                                <TextBox Text="{Binding Value,UpdateSourceTrigger=PropertyChanged}" Padding="9,6"
+                                                         Background="{DynamicResource HudInputBg}" Foreground="{DynamicResource Ink}"
+                                                         BorderBrush="{DynamicResource Line}" />
+                                            </DockPanel>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

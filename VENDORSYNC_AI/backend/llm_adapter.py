@@ -1,4 +1,4 @@
-"""ChatGPT Login OAuth + Responses API LLM adapter (mirrors KYNOVELT ChatGptOAuth/ChatGptPlanClient)
+"""ChatGPT Login OAuth + Responses API LLM adapter (mirrors VendorSyncAI ChatGptOAuth/ChatGptPlanClient)
 with strict JSON parsing, retries, and clean local rule-based fallback.
 """
 
@@ -82,7 +82,7 @@ def _extract_json_object(raw_text: str) -> dict[str, Any]:
 
 @dataclass
 class ChatGptSession:
-    """Stored OAuth session credentials matching KYNOVELT's ChatGptAccount/ChatGptTokens."""
+    """Stored OAuth session credentials matching VendorSyncAI's ChatGptAccount/ChatGptTokens."""
 
     host_id: str
     client_id: str
@@ -243,7 +243,7 @@ class ChatGptLoginAdapter:
         }
 
     def interactive_login(self, timeout_seconds: int = 180, open_browser: bool = True) -> ChatGptSession:
-        """Run KYNOVELT-compatible PKCE OAuth login via loopback http://127.0.0.1:<port>/auth/callback."""
+        """Run VendorSyncAI-compatible PKCE OAuth login via loopback http://127.0.0.1:<port>/auth/callback."""
         host_id = self._session.host_id if self._session else str(uuid.uuid4())
         prior_client_id = self._session.client_id if self._session and self._session.client_id.startswith("oaiapp_") else None
         state = _b64url(secrets.token_bytes(32))
@@ -449,7 +449,7 @@ class ChatGptLoginAdapter:
         return None, "local_rule_fallback"
 
     async def _stream_responses_text(self, headers: dict[str, str], payload: dict[str, Any]) -> str:
-        """Read SSE events from OpenAI Responses API exactly like KYNOVELT ChatGptPlanClient."""
+        """Read SSE events from OpenAI Responses API exactly like VendorSyncAI ChatGptPlanClient."""
         deltas: list[str] = []
         completed_text: str | None = None
 
