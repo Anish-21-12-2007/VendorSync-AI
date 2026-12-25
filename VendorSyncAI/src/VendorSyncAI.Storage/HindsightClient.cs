@@ -978,7 +978,7 @@ public sealed partial class HindsightClient : IDisposable
         };
         if (explicitKey != null) return explicitKey;
 
-        if (norm.Contains("project", StringComparison.Ordinal)) return "project_description";
+        if (norm.Contains("project", StringComparison.Ordinal) && !norm.EndsWith("_code", StringComparison.Ordinal)) return "project_description";
         if (norm.Contains("registration_num", StringComparison.Ordinal)) return "registration_number";
         if (norm.Contains("date_of_birth", StringComparison.Ordinal)) return "date_of_birth";
         if (norm.Contains("institution", StringComparison.Ordinal) || norm.Contains("college", StringComparison.Ordinal) || norm.Contains("university", StringComparison.Ordinal))

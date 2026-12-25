@@ -214,6 +214,23 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <TextBlock Text="{Binding VoiceAudioWarning, FallbackValue={x:Null}}" Margin="0,5,0,0"
+                               HorizontalAlignment="Center" TextAlignment="Center"
+                               FontSize="11.5" Foreground="#FCD34D" TextWrapping="Wrap" MaxWidth="310"
+                               ToolTip="{Binding VoiceAudioWarning, FallbackValue={x:Null}}"
+                               AutomationProperties.LiveSetting="Polite"
+                               AutomationProperties.Name="Audio device warning">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasVoiceAudioWarning, FallbackValue=False}" Value="True">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
                 </StackPanel>
 
                 <!-- Minimal Mute & Stop controls -->
@@ -319,6 +336,23 @@
                                     <Setter Property="Visibility" Value="Collapsed" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding ShowFloatingVoiceCaption}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBlock Text="{Binding VoiceAudioWarning, FallbackValue={x:Null}}" Margin="0,6,0,0"
+                                   HorizontalAlignment="Center" TextAlignment="Center"
+                                   FontSize="12" Foreground="#FCD34D" TextWrapping="Wrap" MaxWidth="420"
+                                   ToolTip="{Binding VoiceAudioWarning, FallbackValue={x:Null}}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   AutomationProperties.Name="Expanded audio device warning">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasVoiceAudioWarning, FallbackValue=False}" Value="True">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
                                     </Style.Triggers>

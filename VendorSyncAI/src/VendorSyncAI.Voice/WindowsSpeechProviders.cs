@@ -25,6 +25,7 @@ public sealed class WindowsSpeechSynthesizer : ISpeechSynthesisProvider, IDispos
 
     public string? VoiceName => voiceName;
     public float Speed => speed;
+    internal int VolumePercent => volumePercent;
     public bool IsAvailable => GetInstalledVoices().Count > 0;
 
     public static string GetDiagnosticMessage()

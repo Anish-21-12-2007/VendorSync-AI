@@ -18,6 +18,10 @@ public static class TtsTextSanitizer
     public static string Sanitize(string text)
     {
         if (string.IsNullOrWhiteSpace(text)) return "";
+        text = Regex.Replace(text, @"(?is)<think>.*?</think>", "");
+        int unclosedThink = text.IndexOf("<think>", StringComparison.OrdinalIgnoreCase);
+        if (unclosedThink >= 0) text = text[..unclosedThink];
+        if (string.IsNullOrWhiteSpace(text)) return "";
         text = Regex.Replace(text, @"(?s)(\x60{3}|~~~).*?(?:\1|\z)", " code snippet ");
         text = Regex.Replace(text, @"!?\[([^\]\r\n]+)\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)", "$1",
             RegexOptions.NonBacktracking);

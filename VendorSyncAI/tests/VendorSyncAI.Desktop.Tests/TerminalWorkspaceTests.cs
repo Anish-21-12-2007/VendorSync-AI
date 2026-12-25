@@ -72,7 +72,7 @@ public partial class WorkspaceTests
 
         public void Dispose()
         {
-            for (int attempt = 0; attempt < 10; attempt++)
+            for (int attempt = 0; attempt < 25; attempt++)
             {
                 try
                 {
@@ -80,8 +80,8 @@ public partial class WorkspaceTests
                         Directory.Delete(container, recursive: true);
                     return;
                 }
-                catch (IOException) when (attempt < 9) { Thread.Sleep(50); }
-                catch (UnauthorizedAccessException) when (attempt < 9) { Thread.Sleep(50); }
+                catch (IOException) when (attempt < 24) { Thread.Sleep(100); }
+                catch (UnauthorizedAccessException) when (attempt < 24) { Thread.Sleep(100); }
             }
         }
     }

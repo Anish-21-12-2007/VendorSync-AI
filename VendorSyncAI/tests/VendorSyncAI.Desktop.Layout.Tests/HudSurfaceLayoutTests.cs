@@ -145,21 +145,25 @@ public sealed partial class HudSurfaceLayoutTests(LayoutDispatcher host, ITestOu
             var panel = Assert.IsType<VoiceModePanel>(window.Content);
             window.Content = null;
             panel.DataContext = data;
-            int targetHeight = showTranscript ? 126 : 100;
-            var root = Page(panel, 272, targetHeight, shell: false);
-            Assert.Equal(272, panel.ActualWidth);
-            Assert.InRange(panel.ActualHeight, 99, 127);
+            int targetHeight = showTranscript ? 380 : 350;
+            var root = Page(panel, 372, targetHeight, shell: false);
+            Assert.Equal(372, panel.ActualWidth);
+            Assert.InRange(panel.ActualHeight, 340, 390);
             Assert.False(panel.IsLoaded);
-            var orb = Named<VendorSyncAI.Desktop.Controls.AiCoreOrbControl>(root, "VendorSync AI voice core");
-            var mic = Named<Button>(root, "Mute mic");
+            var orb = Named<VendorSyncAI.Desktop.Controls.VoiceWaveOrbControl>(root, "VendorSync AI voice circle and waves");
+            var mic = Named<Button>(root, "Mute or unmute microphone");
+            var stop = Named<Button>(root, "Stop voice session");
             Fits(orb, root, root);
-            Fits(mic, orb, root);
+            Fits(mic, root, root);
+            Fits(stop, root, root);
             var bounds = RectIn(orb, root);
-            var buttonBounds = RectIn(mic, root);
-            Assert.InRange(bounds.Width, 95, 97);
-            Assert.InRange(Math.Abs(bounds.X + bounds.Width / 2 - buttonBounds.X - buttonBounds.Width / 2), 0, 1);
-            Assert.Equal(0, Named<Button>(root, "Switch to typing capsule").Opacity);
-            Assert.Equal(0, Named<Button>(root, "Exit Voice Mode").Opacity);
+            var micBounds = RectIn(mic, root);
+            var stopBounds = RectIn(stop, root);
+            Assert.True(bounds.Width >= 280 && bounds.Height >= 180, $"Unexpected orb bounds: {bounds}");
+            double pairCenter = (micBounds.X + micBounds.Width / 2 + stopBounds.X + stopBounds.Width / 2) / 2;
+            Assert.InRange(Math.Abs(bounds.X + bounds.Width / 2 - pairCenter), 0, 1);
+            Fits(Named<Button>(root, "Switch to typing capsule"), root, root);
+            Fits(Named<Button>(root, "Exit Voice Mode"), root, root);
             if (showTranscript)
             {
                 WaitForTransitions(root);
@@ -190,11 +194,11 @@ public sealed partial class HudSurfaceLayoutTests(LayoutDispatcher host, ITestOu
         var window = new WorkWindow();
         try
         {
-            var panel = Assert.IsType<Border>(window.Content);
+            var panel = Assert.IsType<Grid>(window.Content);
             window.Content = null;
             panel.Resources.MergedDictionaries.Add(window.Resources);
             panel.DataContext = new CapsuleLayoutData { Busy = busy, CanReview = review };
-            var root = Page(panel, width, review ? 142 : busy ? 101 : 60, shell: false);
+            var root = Page(panel, width, review ? 190 : busy ? 130 : 80, shell: false);
             WaitForTransitions(root, 350);
             Fits(Named<TextBox>(root, "Work task"), root, root);
             Fits(Named<Button>(root, "Computer Use permission mode"), root, root);

@@ -14,12 +14,16 @@ public sealed record AudioDeviceReadiness(
     IReadOnlyList<string> InputDevices,
     IReadOnlyList<string> OutputDevices,
     bool IsReady,
-    string DiagnosticSummary);
+    string DiagnosticSummary,
+    bool? OutputMuted = null,
+    int? OutputVolumePercent = null,
+    bool? InputMuted = null,
+    int? InputVolumePercent = null);
 
 public static class WindowsAudioDevices
 {
     /// <summary>
-    /// Inspects Windows audio input/output devices and default device names without throwing.
+    /// Inspects Windows audio input/output devices, default device names, and mute/volume state without throwing.
     /// </summary>
     public static AudioDeviceReadiness CheckAudioDeviceReadiness()
     {
@@ -29,14 +33,33 @@ public static class WindowsAudioDevices
         string? defaultInput = inputs.Count > 0 ? inputs[0] : null;
         string? defaultOutput = outputs.Count > 0 ? outputs[0] : null;
 
-        bool ready = inputs.Count > 0 && outputs.Count > 0;
-        string summary = (inputs.Count, outputs.Count) switch
+        var (inputMuted, inputVol) = TryReadEndpointVolume(DataFlow.Capture);
+        var (outputMuted, outputVol) = TryReadEndpointVolume(DataFlow.Render);
+
+        bool outputSilent = outputMuted == true || outputVol == 0;
+        bool ready = inputs.Count > 0 && outputs.Count > 0 && !outputSilent;
+
+        string summary;
+        if (inputs.Count == 0 && outputs.Count == 0)
+            summary = "No Windows audio input or output devices were detected.";
+        else if (outputs.Count == 0)
+            summary = $"No speaker/audio output device detected ({inputs.Count} input device(s) available).";
+        else if (outputSilent)
         {
-            ( > 0, > 0) => $"Audio ready: {inputs.Count} input ({defaultInput}), {outputs.Count} output ({defaultOutput}).",
-            (0, > 0) => $"No microphone/audio input device detected ({outputs.Count} output device(s) available).",
-            ( > 0, 0) => $"No speaker/audio output device detected ({inputs.Count} input device(s) available).",
-            _ => "No Windows audio input or output devices were detected."
-        };
+            string volText = outputVol.HasValue ? $"{outputVol.Value}%" : "unknown";
+            string state = outputMuted == true ? "muted" : "at 0% volume";
+            summary = $"Windows output device '{defaultOutput}' is {state} ({volText} volume). Unmute and raise Windows volume to hear speech.";
+        }
+        else if (inputs.Count == 0)
+            summary = $"No microphone/audio input device detected ({outputs.Count} output device(s) available).";
+        else if (inputMuted == true || inputVol == 0)
+        {
+            string volText = inputVol.HasValue ? $"{inputVol.Value}%" : "unknown";
+            string state = inputMuted == true ? "muted" : "at 0% volume";
+            summary = $"Audio output ready ({defaultOutput}, {outputVol?.ToString() ?? "?"}%), but microphone '{defaultInput}' is {state} ({volText} volume).";
+        }
+        else
+            summary = $"Audio ready: {inputs.Count} input ({defaultInput}), {outputs.Count} output ({defaultOutput}).";
 
         return new AudioDeviceReadiness(
             InputDeviceCount: inputs.Count,
@@ -46,7 +69,34 @@ public static class WindowsAudioDevices
             InputDevices: inputs,
             OutputDevices: outputs,
             IsReady: ready,
-            DiagnosticSummary: summary);
+            DiagnosticSummary: summary,
+            OutputMuted: outputMuted,
+            OutputVolumePercent: outputVol,
+            InputMuted: inputMuted,
+            InputVolumePercent: inputVol);
+    }
+
+    internal static (bool? Muted, int? VolumePercent) TryReadEndpointVolume(DataFlow flow)
+    {
+        try
+        {
+            using var enumerator = new MMDeviceEnumerator();
+            Role[] roles = [Role.Multimedia, Role.Console, Role.Communications];
+            foreach (Role role in roles)
+            {
+                if (!enumerator.HasDefaultAudioEndpoint(flow, role)) continue;
+                using MMDevice device = enumerator.GetDefaultAudioEndpoint(flow, role);
+                var endpoint = device.AudioEndpointVolume;
+                bool muted = endpoint.Mute;
+                int percent = (int)Math.Clamp(Math.Round(endpoint.MasterVolumeLevelScalar * 100f), 0, 100);
+                return (muted, percent);
+            }
+            return (null, null);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or NotSupportedException)
+        {
+            return (null, null);
+        }
     }
 }
 

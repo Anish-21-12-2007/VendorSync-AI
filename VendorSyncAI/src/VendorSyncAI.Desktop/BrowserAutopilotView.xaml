@@ -51,7 +51,22 @@
                     <WrapPanel Margin="0,0,0,10">
                         <CheckBox Content="Try signed-in Chrome first" IsChecked="{Binding AttachSignedIn}" Margin="0,5,15,4"
                                   ToolTip="Uses Chrome remote debugging if enabled. Otherwise a dedicated Chrome window opens automatically."/>
-                        <TextBox x:Name="LinkLabel" Width="155" MaxLength="80" Margin="0,0,8,4" Padding="6,4" ToolTip="Optional label (defaults to domain)" AutomationProperties.Name="Optional link label"/>
+                        <Grid Width="155" Margin="0,0,8,4">
+                            <TextBox x:Name="LinkLabel" MaxLength="80" Padding="6,4" ToolTip="Optional label (defaults to domain)" AutomationProperties.Name="Optional link label"/>
+                            <TextBlock Text="Optional label…" Margin="8,0,6,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                       Foreground="{DynamicResource Muted}" FontSize="12.5" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=LinkLabel}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
                         <Button x:Name="SaveLinkButton" Content="+ Save Link" Click="SaveLink" Style="{StaticResource Action}" Margin="0,0,8,4"/>
                         <Button Visibility="{Binding DemoFixturesEnabled, Converter={StaticResource Visible}}" Content="Localhost KYC (:3010/kyc)" Tag="http://localhost:3010/kyc" Click="UsePresetUrl" Style="{StaticResource Action}" Margin="0,0,8,4" Padding="10,5" FontSize="12" />
                         <Button Visibility="{Binding DemoFixturesEnabled, Converter={StaticResource Visible}}" Content="Localhost Procurement (:3010/procurement)" Tag="http://localhost:3010/procurement" Click="UsePresetUrl" Style="{StaticResource Action}" Margin="0,0,8,4" Padding="10,5" FontSize="12" />

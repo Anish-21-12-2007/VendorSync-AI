@@ -1081,7 +1081,7 @@ internal sealed partial class WorkspaceViewModel
         if (hindsightClient == null || string.IsNullOrWhiteSpace(instruction)) return instruction;
         if (GraphicalIntent) return instruction;
         using var softBudget = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-        softBudget.CancelAfter(TimeSpan.FromMilliseconds(1200));
+        softBudget.CancelAfter(TimeSpan.FromMilliseconds(2000));
         IReadOnlyList<HindsightMemoryItem> recalled;
         try
         {

@@ -813,19 +813,44 @@ public sealed class VoiceSessionCoordinator : IDisposable
             // Finish synthesis for the batch before opening the device so a slow sentence
             // cannot starve playback mid-reply.
             var audio = new List<EncodedAudio>(chunks.Count);
-            foreach (string chunk in chunks)
+            WindowsSpeechSynthesizer? fallback = null;
+            try
             {
-                token.ThrowIfCancellationRequested();
-                try { audio.Add(await synthesizer.SynthesizeAsync(chunk, token).ConfigureAwait(false)); }
-                catch (Exception) when (synthesizer is SherpaOnnxSpeechSynthesizer && !token.IsCancellationRequested)
+                for (int i = 0; i < chunks.Count; i++)
                 {
-                    using var fallback = new WindowsSpeechSynthesizer(config.EffectiveWindowsVoiceName, config.EffectiveSpeed);
-                    audio.Add(await fallback.SynthesizeAsync(chunk, token).ConfigureAwait(false));
+                    token.ThrowIfCancellationRequested();
+                    if (fallback is not null)
+                    {
+                        audio.Add(await fallback.SynthesizeAsync(chunks[i], token).ConfigureAwait(false));
+                        continue;
+                    }
+
+                    try
+                    {
+                        audio.Add(await synthesizer.SynthesizeAsync(chunks[i], token).ConfigureAwait(false));
+                    }
+                    catch (Exception) when (synthesizer is SherpaOnnxSpeechSynthesizer && !token.IsCancellationRequested)
+                    {
+                        // Latch SAPI for the entire batch and re-synthesize earlier chunks so sample rates stay uniform.
+                        fallback = new WindowsSpeechSynthesizer(config.EffectiveWindowsVoiceName, config.EffectiveSpeed);
+                        audio.Clear();
+                        for (int j = 0; j <= i; j++)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            audio.Add(await fallback.SynthesizeAsync(chunks[j], token).ConfigureAwait(false));
+                        }
+                    }
                 }
             }
+            finally
+            {
+                fallback?.Dispose();
+            }
+
             Interlocked.Exchange(ref playbackFramesObserved, 0);
             buffered.Volume = Math.Clamp(config.Volume, 0f, 1f);
             await buffered.PlayBufferedAsync(audio, token).ConfigureAwait(false);
+            EmitZeroSpectrum();
             return;
         }
 

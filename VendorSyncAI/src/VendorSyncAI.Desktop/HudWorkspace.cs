@@ -163,7 +163,7 @@ internal sealed partial class WorkspaceViewModel
         : HindsightStandaloneEnabled
             ? (IsHindsightCloudActive ? "Hindsight Cloud" : "Hindsight Local")
             : "Connect AI";
-    public string HeaderTitle => InChat ? SelectedThread.Title : Page;
+    public string HeaderTitle => InChat ? SelectedThread.Title : InBrowserAutopilot ? "Browser Autopilot" : Page;
     public bool IsTaskRunningOrReview => busy || CanReview;
 
     public string StreamingReplyText
@@ -740,6 +740,31 @@ internal sealed partial class WorkspaceViewModel
     private bool voiceSpeechDetected;
     public bool ShowFloatingVoiceCaption => !MicMuted &&
         (voiceSpeechDetected || VoiceStateLabel is "Speaking" or "Thinking" or "Transcribing");
+    private string voiceAudioWarning = "";
+    public string VoiceAudioWarning
+    {
+        get => voiceAudioWarning;
+        private set
+        {
+            if (Set(ref voiceAudioWarning, value ?? ""))
+                Changed(nameof(HasVoiceAudioWarning));
+        }
+    }
+    public bool HasVoiceAudioWarning => !string.IsNullOrWhiteSpace(voiceAudioWarning);
+
+    private string CheckAndPublishVoiceAudioWarning(bool includeInput = true)
+    {
+        var readiness = WindowsAudioDevices.CheckAudioDeviceReadiness();
+        string warning = "";
+        if (readiness.OutputDeviceCount == 0 || readiness.OutputMuted == true || readiness.OutputVolumePercent == 0 ||
+            (includeInput && !readiness.IsReady))
+            warning = readiness.DiagnosticSummary;
+        else if (VoiceVolume <= 0)
+            warning = "In-app voice volume is set to 0%. Raise Voice Volume in Settings to hear speech.";
+        VoiceAudioWarning = warning;
+        return warning;
+    }
+
     public string FloatingVoiceCaption => VoiceStateLabel == "Speaking" ? VoiceDisplayReply :
         string.IsNullOrWhiteSpace(LiveTranscription) ? VoicePhase + "…" : LiveTranscription;
 
@@ -958,6 +983,8 @@ internal sealed partial class WorkspaceViewModel
             if (hudInitialized) WriteLocal(Snapshot());
             if (voiceCoordinator != null)
                 voiceCoordinator.UpdateConfig(BuildVoiceConfig());
+            if (voiceModeActive)
+                CheckAndPublishVoiceAudioWarning(includeInput: voiceListening);
         }
     }
     public string VoiceModelStatus { get => voiceModelStatus; set => Set(ref voiceModelStatus, value ?? ""); }
@@ -1383,7 +1410,7 @@ internal sealed partial class WorkspaceViewModel
             SpeechSpeed: (float)VoiceSpeed,
             Volume: (float)(VoiceVolume / 100.0),
             AllowBargeIn: false,
-            SynthesisBackend: VoiceBackendKind.WindowsNative,
+            SynthesisBackend: voiceModelManager?.ResolveKokoroPaths() is not null ? VoiceBackendKind.Auto : VoiceBackendKind.WindowsNative,
             VoiceId: voiceId,
             Speed: (float)VoiceSpeed,
             SpectrumBandCount: 32,
@@ -1469,6 +1496,7 @@ internal sealed partial class WorkspaceViewModel
             if (!ReferenceEquals(voiceCoordinator, coordinator)) return;
             VoiceStateLabel = coordinator.IsListening ? "Listening" : "Idle";
             AppendHudLog("Voice", "WARN", $"Voice engine error: {ex.Message}");
+            Feedback = $"Voice playback failed: {ex.Message}";
         });
         voiceCoordinator = coordinator;
         return coordinator;
@@ -1523,6 +1551,12 @@ internal sealed partial class WorkspaceViewModel
             {
                 ActiveMicrophone = coordinator.MicrophoneName;
                 AppendHudLog("Voice", "INFO", $"Listening on {SecretGuard.Redact(ActiveMicrophone)} via {coordinator.ActiveRecognitionBackendName}.");
+                string warning = CheckAndPublishVoiceAudioWarning(includeInput: true);
+                if (!string.IsNullOrEmpty(warning))
+                {
+                    AppendHudLog("Voice", "WARN", warning);
+                    Feedback = warning;
+                }
             }
         }
         catch (OperationCanceledException) when (!ReferenceEquals(voiceCapture, capture)) { }
@@ -1702,6 +1736,12 @@ internal sealed partial class WorkspaceViewModel
         }
         try
         {
+            string warning = CheckAndPublishVoiceAudioWarning(includeInput: false);
+            if (!string.IsNullOrEmpty(warning))
+            {
+                AppendHudLog("Voice", "WARN", warning);
+                Feedback = warning;
+            }
             var coordinator = EnsureVoiceCoordinator();
             await coordinator.SpeakQueuedAsync(text);
         }

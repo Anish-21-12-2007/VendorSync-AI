@@ -453,7 +453,7 @@ public sealed class RealWorldDesktopAndVisualE2ETests(ITestOutputHelper output)
                 workWin.UpdateLayout();
                 await Task.Delay(100);
                 var workRoot = (FrameworkElement)workWin.Content;
-                Assert.InRange(workWin.ActualWidth, 639, 641);
+                Assert.InRange(workWin.ActualWidth, WorkWindow.PreferredWidth - 1, WorkWindow.PreferredWidth + 1);
                 Assert.True(workRoot.ActualHeight >= 55);
                 string workPath = SaveWpfCapture(workRoot, captureDir, "work-bar.png");
                 Console.WriteLine($"Captured WorkWindow: {workPath} ({new FileInfo(workPath).Length} bytes, {workRoot.ActualWidth}x{workRoot.ActualHeight})");
@@ -468,8 +468,8 @@ public sealed class RealWorldDesktopAndVisualE2ETests(ITestOutputHelper output)
                     voiceWin.UpdateLayout();
                     await Task.Delay(150);
                     var voiceRoot = (FrameworkElement)voiceWin.Content;
-                    Assert.InRange(voiceRoot.ActualWidth, 278, 282);
-                    Assert.InRange(voiceRoot.ActualHeight, 99, 126);
+                    Assert.InRange(voiceRoot.ActualWidth, 371, 373);
+                    Assert.InRange(voiceRoot.ActualHeight, 320, 410);
                     string voicePath = SaveWpfCapture(voiceRoot, captureDir, "voice-mode-hud.png");
                     Console.WriteLine($"Captured VoiceModeWindow: {voicePath} ({new FileInfo(voicePath).Length} bytes, {voiceRoot.ActualWidth}x{voiceRoot.ActualHeight})");
                 }

@@ -77,7 +77,27 @@ public sealed class VoiceModelManager : IDisposable
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrWhiteSpace(localAppData))
             localAppData = AppContext.BaseDirectory;
-        return Path.Combine(localAppData, "VendorSyncAI", "models", "voice");
+        string current = Path.Combine(localAppData, "VendorSyncAI", "models", "voice");
+        if (HasAnyInstalledModelFile(current))
+            return current;
+
+        // Reuse already-downloaded voice weights from the legacy product directory (mirrors LocalStore.LegacyRoot).
+        string legacy = Path.Combine(localAppData, "KYNOVELT", "models", "voice");
+        return HasAnyInstalledModelFile(legacy) ? legacy : current;
+    }
+
+    private static bool HasAnyInstalledModelFile(string root)
+    {
+        if (!Directory.Exists(root))
+            return false;
+
+        return IsNonEmptyFile(Path.Combine(root, "silero_vad.onnx")) ||
+               IsNonEmptyFile(Path.Combine(root, KokoroModelId, "model.int8.onnx")) ||
+               IsNonEmptyFile(Path.Combine(root, KokoroModelId, "model.onnx")) ||
+               IsNonEmptyFile(Path.Combine(root, SenseVoiceModelId, "model.int8.onnx")) ||
+               IsNonEmptyFile(Path.Combine(root, SenseVoiceModelId, "model.onnx")) ||
+               IsNonEmptyFile(Path.Combine(root, WhisperSmallEnglishModelId, WhisperEncoderFile)) ||
+               IsNonEmptyFile(Path.Combine(root, ParakeetModelId, "encoder.int8.onnx"));
     }
 
     /// <summary>

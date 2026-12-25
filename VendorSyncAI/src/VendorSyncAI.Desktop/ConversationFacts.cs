@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using VendorSyncAI.Storage;
 
 namespace VendorSyncAI.Desktop;
@@ -5,6 +6,16 @@ namespace VendorSyncAI.Desktop;
 // Resolve identity once, after reading all clauses. Explicit introductions take precedence.
 internal sealed class ConversationFacts
 {
+    private static readonly Regex RememberLeadRegex = new(
+        @"^(?:(?:please\s+)?(?:remember|memorize|don't forget|do not forget|keep in mind|note|save this(?: fact)?|store this(?: fact)?)(?:\s+that(?:\s*:\s*|\s+)|\s+this\b[^:]{0,60}:\s*|\s*:\s*|\s+))(?<body>.+)$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex QuestionStartRegex = new(
+        @"^(?:when|how|why|if|whether|what|who|which|where|do|does|did|can|could|should|would|is|are|was|were)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex MetaClauseRegex = new(
+        @"^(?:reply|respond|answer|say|output|return|print|write)\b",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
     internal string? Name { get; private set; }
     internal Dictionary<string, string> Values { get; } = new(StringComparer.OrdinalIgnoreCase);
     internal List<string> Preferences { get; } = [];
@@ -45,8 +56,16 @@ internal sealed class ConversationFacts
                 string clause = Clean(string.Join(" ", words[start..i]));
                 start = i + 1;
                 bool Starts(string prefix) => clause.StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
-                foreach (var lead in new[] { "remember that ", "remember ", "also " })
-                    if (Starts(lead)) clause = clause[lead.Length..];
+                bool explicitRemember = false;
+                if (Starts("also ")) clause = clause[5..];
+                var rememberLead = RememberLeadRegex.Match(clause);
+                if (rememberLead.Success)
+                {
+                    string body = Clean(rememberLead.Groups["body"].Value);
+                    if (body.Length == 0 || QuestionStartRegex.IsMatch(body)) continue;
+                    clause = body;
+                    explicitRemember = true;
+                }
                 int split = clause.IndexOf(" is ", StringComparison.OrdinalIgnoreCase);
                 if (Starts("my ") && split > 3 && split < 64 && split + 4 < clause.Length)
                 {
@@ -69,6 +88,27 @@ internal sealed class ConversationFacts
                 else if (Starts("always ") || Starts("never ")) result.Rules.Add(clause);
                 else if (Starts("i live in ")) result.Values["city"] = clause[10..];
                 else if (Starts("i work at ")) result.Values["employer"] = clause[10..];
+                else if (explicitRemember && !MetaClauseRegex.IsMatch(clause))
+                {
+                    if (split > 0 && split < 64 && split + 4 < clause.Length)
+                    {
+                        string rawKey = StripLeadingArticle(Clean(clause[..split]));
+                        string value = Clean(clause[(split + 4)..]);
+                        if (rawKey.Length > 0 && value.Length > 0 && !QuestionStartRegex.IsMatch(rawKey))
+                            result.Values[HindsightClient.CanonicalizeFieldKey(rawKey)] = value;
+                    }
+                    else
+                    {
+                        int colon = clause.IndexOf(':');
+                        if (colon > 0 && colon < 64 && colon + 1 < clause.Length)
+                        {
+                            string rawKey = StripLeadingArticle(Clean(clause[..colon]));
+                            string value = Clean(clause[(colon + 1)..]);
+                            if (rawKey.Length > 0 && value.Length > 0 && !MetaClauseRegex.IsMatch(rawKey))
+                                result.Values[HindsightClient.CanonicalizeFieldKey(rawKey)] = value;
+                        }
+                    }
+                }
             }
         }
         if (introduction != null)
@@ -79,5 +119,13 @@ internal sealed class ConversationFacts
             else result.Values["self_description"] = introduction;
         }
         return result;
+    }
+
+    private static string StripLeadingArticle(string key)
+    {
+        foreach (var article in new[] { "the ", "our ", "a ", "an " })
+            if (key.StartsWith(article, StringComparison.OrdinalIgnoreCase))
+                return key[article.Length..].Trim();
+        return key;
     }
 }

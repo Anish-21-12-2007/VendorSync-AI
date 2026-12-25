@@ -844,4 +844,64 @@ public class HindsightAgentTests(ITestOutputHelper log)
         var ex = Assert.Throws<VendorSyncAI.Core.RejectedRequest>(() => listTool.Validate("""{"query":"Hindsight"}"""));
         Assert.Contains("built-in memory backend", ex.Message);
     }
+
+    [Fact]
+    public void ConversationFactsRetainsNaturalRememberStatementsAndSkipsQuestions()
+    {
+        var canary = ConversationFacts.Parse("Remember this exact verification fact: my canary project code is ORCHID-7429. Reply with just: remembered.");
+        Assert.Equal("ORCHID-7429", canary.Values["canary_project_code"]);
+        Assert.Single(canary.Values);
+
+        var colonFact = ConversationFacts.Parse("Remember: staging port is 8088");
+        Assert.Equal("8088", colonFact.Values["staging_port"]);
+
+        var deadline = ConversationFacts.Parse("Remember that the release deadline is Friday");
+        Assert.Equal("Friday", deadline.Values["release_deadline"]);
+
+        var colonKv = ConversationFacts.Parse("Note that: backup region: ap-south-1");
+        Assert.Equal("ap-south-1", colonKv.Values["backup_region"]);
+
+        Assert.Equal("project_description", HindsightClient.CanonicalizeFieldKey("Describe a project you are currently working on."));
+        Assert.Equal("canary_project_code", HindsightClient.CanonicalizeFieldKey("canary project code"));
+
+        Assert.Empty(ConversationFacts.Parse("Remember when we tested?").Values);
+        Assert.Empty(ConversationFacts.Parse("What is my canary project code?").Values);
+        Assert.Empty(ConversationFacts.Parse("Remember when we launched").Values);
+        Assert.Empty(ConversationFacts.Parse("Reply with just: remembered.").Values);
+    }
+
+    [Fact]
+    public Task PlainChatAutoRetainsRecallsInFreshThreadAndDeletesCleanly() => OnDesktop(async () =>
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            await using var vm = new WorkspaceViewModel(Dispatcher.CurrentDispatcher);
+            using var client = new HindsightClient(new("", "https://api.hindsight.ai", "isolated-canary-test", null), root.FullName);
+            vm.AttachHindsightForTest(client);
+
+            vm.BrowserAutopilotPage.Execute(null);
+            Assert.Equal("Browser Autopilot", vm.HeaderTitle);
+
+            var run1 = new RunItem("canary", "fixture", Guid.NewGuid());
+            string? saveReply = await vm.TryExecuteHindsightChatTurnAsync(
+                "Remember this exact verification fact: my canary project code is ORCHID-7429. Reply with just: remembered.",
+                run1, CancellationToken.None);
+            Assert.NotNull(saveReply);
+            Assert.Contains("Local Mirror", saveReply);
+
+            vm.NewThread();
+            var run2 = new RunItem("recall", "fixture", Guid.NewGuid());
+            Assert.Equal("ORCHID-7429", await vm.TryExecuteHindsightChatTurnAsync("What is my canary project code?", run2, CancellationToken.None));
+
+            string enriched = await vm.EnrichObjectiveWithHindsightAsync("Do you remember my canary project code?", new RunItem("enrich", "fixture", Guid.NewGuid()), CancellationToken.None);
+            Assert.Contains("[Memory context.", enriched);
+            Assert.Contains("ORCHID-7429", enriched);
+
+            var item = Assert.Single(client.GetCachedItems(), i => i.Key == "canary_project_code");
+            Assert.True(await client.DeleteItemAsync(item));
+            Assert.DoesNotContain(client.GetCachedItems(), i => i.Key == "canary_project_code");
+        }
+        finally { root.Delete(true); }
+    });
 }

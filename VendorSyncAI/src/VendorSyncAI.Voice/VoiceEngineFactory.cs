@@ -89,7 +89,8 @@ public static class VoiceEngineFactory
             kokoro.Dispose();
         }
 
-        return new WindowsSpeechSynthesizer(config.EffectiveWindowsVoiceName, speed, config.Volume);
+        // Let IAudioOutputPlayer.Volume be the single volume control instead of attenuating twice.
+        return new WindowsSpeechSynthesizer(config.EffectiveWindowsVoiceName, speed, volume: 1.0f);
     }
 
     public static IVoiceActivityDetector CreateVoiceActivityDetector(
