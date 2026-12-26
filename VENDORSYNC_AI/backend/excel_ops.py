@@ -26,6 +26,7 @@ CANONICAL_FIELDS: tuple[str, ...] = (
     "phone",
     "gstin",
     "pan",
+    "city",
     "address",
     "bank_account_number",
     "ifsc_code",
@@ -54,6 +55,9 @@ EXCEL_HEADER_ALIASES: dict[str, tuple[str, ...]] = {
     ),
     "pan": (
         "pan", "pan / ein", "pan number", "pan no", "permanent account no", "tax pan", "ein",
+    ),
+    "city": (
+        "city", "location", "town", "city / state", "city name",
     ),
     "address": (
         "registered address", "business address", "office address", "address",
@@ -398,6 +402,13 @@ class CreateSampleExcelRequest(BaseModel):
     path: str | None = None
 
 
+class CreateBlankExcelRequest(BaseModel):
+    name: str = "Vendors.xlsx"
+    path: str | None = None
+    headers: list[str] | None = None
+    sheet_name: str = "Sheet1"
+
+
 def _read_excel_headers_sample(path: Path, sheet_name: str | None = None) -> tuple[str, list[str], list[list[str]], int]:
     import openpyxl
 
@@ -645,6 +656,25 @@ def create_excel_router(get_memory_fn: Any) -> APIRouter:
                     elif (det := _normalize_to_excel_canonical(h)) is not None:
                         effective_map[h] = det
 
+            # If brand new/empty sheet has no headers yet, auto-create clean headers from incoming row keys!
+            if not headers and clean_row:
+                default_labels = {
+                    "company_legal_name": "Company Legal Name",
+                    "full_name": "Primary Contact",
+                    "email": "Email",
+                    "phone": "Phone",
+                    "gstin": "GSTIN",
+                    "pan": "PAN",
+                    "address": "Address",
+                    "bank_account_number": "Bank Account Number",
+                    "ifsc_code": "IFSC Code",
+                }
+                for col_i, k in enumerate(clean_row.keys(), start=1):
+                    label = default_labels.get(k, k.replace("_", " ").title())
+                    ws.cell(1, col_i, label)
+                    headers.append(label)
+                    effective_map[label] = k
+
             header_to_col = {h: idx + 1 for idx, h in enumerate(headers) if h}
             gstin_col = next((header_to_col[h] for h, ck in effective_map.items() if ck == "gstin" and h in header_to_col), None)
             incoming_gstin = (clean_row.get("gstin") or "").upper()
@@ -717,15 +747,17 @@ def create_excel_router(get_memory_fn: Any) -> APIRouter:
                     if isinstance(val, str) and val.startswith("="):
                         formulas_preserved += 1
 
-            # Save safely; if locked by open Excel, fall back to <name>_filled.xlsx
+            # Save safely; if locked by open Excel, fall back to <name>_updated.xlsx with clear message
             saved_path = p
             fallback_used = False
+            locked_message = ""
             try:
                 wb.save(str(p))
             except PermissionError:
-                saved_path = p.with_name(f"{p.stem}_filled{p.suffix}")
+                saved_path = p.with_name(f"{p.stem}_updated{p.suffix}")
                 wb.save(str(saved_path))
                 fallback_used = True
+                locked_message = f"Excel has {p.name} open/locked — close Excel and click Retry, or open saved copy {saved_path.name}."
         finally:
             wb.close()
 
@@ -740,6 +772,7 @@ def create_excel_router(get_memory_fn: Any) -> APIRouter:
             "formulas_preserved": formulas_preserved,
             "saved_path": str(saved_path),
             "fallback_used": fallback_used,
+            "locked_message": locked_message,
             "duplicate_detected": duplicate_row is not None,
             "compliance_alerts": alerts,
             "hindsight_mode": memory.hindsight_mode,
@@ -843,5 +876,55 @@ def create_excel_router(get_memory_fn: Any) -> APIRouter:
         wb.save(str(target))
         wb.close()
         return {"ok": True, "path": str(target), "headers": headers, "formula_cells": 3}
+
+    @router.post("/api/excel/create-blank")
+    async def excel_create_blank(req: CreateBlankExcelRequest) -> dict[str, Any]:
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill
+
+        raw_name = (req.name or "Vendors.xlsx").strip()
+        if not raw_name.lower().endswith(".xlsx"):
+            raw_name += ".xlsx"
+        safe_name = re.sub(r'[<>:"/\\|?*]+', "_", raw_name).strip(" ._") or "Vendors.xlsx"
+        if not safe_name.lower().endswith(".xlsx"):
+            safe_name += ".xlsx"
+
+        if req.path:
+            target = Path(req.path).expanduser().resolve()
+        else:
+            docs_dir = Path.home() / "Documents" / "VendorSyncAI"
+            try:
+                docs_dir.mkdir(parents=True, exist_ok=True)
+                target = docs_dir / safe_name
+            except OSError:
+                target = Path(DATA_DIR) / safe_name
+        target.parent.mkdir(parents=True, exist_ok=True)
+
+        lower = safe_name.lower()
+        if req.headers:
+            headers = [h.strip() for h in req.headers if h and h.strip()]
+        elif "student" in lower or "contact" in lower:
+            headers = ["Full Name", "Phone", "Email", "City", "Company / College"]
+        else:
+            headers = [
+                "Company Legal Name", "Primary Contact", "Email", "Phone",
+                "GSTIN", "PAN", "Address", "City", "Bank Account Number", "IFSC Code",
+            ]
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = (req.sheet_name or "Sheet1")[:31]
+        ws.append(headers)
+        header_fill = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+        header_font = Font(color="FFFFFF", bold=True)
+        for col in range(1, len(headers) + 1):
+            c = ws.cell(1, col)
+            c.fill = header_fill
+            c.font = header_font
+            ws.column_dimensions[openpyxl.utils.get_column_letter(col)].width = max(16, min(36, len(headers[col - 1]) + 8))
+
+        wb.save(str(target))
+        wb.close()
+        return {"ok": True, "path": str(target), "headers": headers}
 
     return router

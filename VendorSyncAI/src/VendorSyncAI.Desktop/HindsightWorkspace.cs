@@ -724,6 +724,17 @@ internal sealed partial class WorkspaceViewModel
         if (ContainsSessionSecret(trimmed) || SecretGuard.ContainsSecretPattern(trimmed) || EntryContent.LooksSecret(trimmed))
             return "I can't store or use credentials in chat.";
 
+        // Chat-First workspace router: Excel create/connect/fill, default WebView2 URL open,
+        // explicit Chrome fallback, and multi-person Hindsight disambiguation loop (shared with Voice Mode).
+        if (await TryHandleChatFirstCommandAsync(trimmed, run, cancellation).ConfigureAwait(false) is { } chatFirstReply)
+            return chatFirstReply;
+
+        // Hard safety guard: never let an explicit Excel prompt fall through to Chrome autopilot fill.
+        if (IsExplicitExcelIntent(trimmed))
+            return HasConnectedExcel
+                ? "I didn't recognize which vendor details or saved profiles to write to your connected Excel sheet. Try *\"Add Name ..., Company ..., Phone ..., Email ... to excel\"* or *\"Fill this excel with all saved vendors\"*."
+                : "No Excel sheet is connected yet. Say *\"Create an excel sheet called Vendors.xlsx\"* or click **Connect Excel**.";
+
         // Always capture any real URL shared in this turn into active session memory (unredacted internally).
         if (TryExtractUrl(trimmed, out string sharedUrl))
             thread.RecordUrl(sharedUrl, sharedUrl.Contains("docs.google.com/forms", StringComparison.OrdinalIgnoreCase) || IsFormAutopilotRequest(trimmed));

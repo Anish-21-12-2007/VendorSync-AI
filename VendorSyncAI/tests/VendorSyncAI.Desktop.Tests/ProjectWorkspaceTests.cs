@@ -794,7 +794,7 @@ public sealed partial class ProjectWorkspaceTests
             window.UpdateLayout();
 
             var root = (FrameworkElement)window.Content;
-            var autopilotButton = FindByAutomationName<Button>(root, "Browser Autopilot");
+            var autopilotButton = FindByAutomationName<Button>(root, "Chat");
             var settingsButton = FindByAutomationName<Button>(root, "Settings");
             Assert.True(autopilotButton.IsEnabled);
             Assert.True(settingsButton.IsEnabled);

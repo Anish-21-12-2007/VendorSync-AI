@@ -1,0 +1,83 @@
+<UserControl x:Class="VendorSyncAI.Desktop.ChatBrowserPane"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf">
+    <Grid Background="{DynamicResource Canvas}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Compact Built-In WebView2 Toolbar -->
+        <Border Grid.Row="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="8,6">
+            <StackPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Margin="0,0,5,0">
+                        <Button Content="←" Style="{StaticResource GhostButton}" Padding="7,3" Click="BackClicked" ToolTip="Back" AutomationProperties.Name="Chat browser Back" />
+                        <Button Content="→" Style="{StaticResource GhostButton}" Padding="7,3" Click="ForwardClicked" ToolTip="Forward" AutomationProperties.Name="Chat browser Forward" />
+                        <Button Content="↻" Style="{StaticResource GhostButton}" Padding="7,3" Click="ReloadClicked" ToolTip="Reload" AutomationProperties.Name="Chat browser Reload" />
+                    </StackPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="5,0,0,0">
+                        <Button Content="Go" Style="{StaticResource Primary}" Padding="9,3" FontSize="11.5" Click="GoClicked" Margin="0,0,4,0" />
+                        <Button Content="&#215;" Style="{StaticResource GhostButton}" Padding="7,2" Click="CollapseClicked" ToolTip="Hide built-in browser" AutomationProperties.Name="Collapse browser pane" />
+                    </StackPanel>
+                    <TextBox x:Name="AddressBox" Text="{Binding ChatBrowserUrl, UpdateSourceTrigger=PropertyChanged}"
+                             KeyDown="AddressKeyDown" Padding="8,4" FontSize="11.5" FontFamily="Cascadia Code, Consolas"
+                             Background="{DynamicResource HudInputBg}" Foreground="{DynamicResource Ink}"
+                             BorderBrush="{DynamicResource Line}" VerticalContentAlignment="Center"
+                             AutomationProperties.Name="Built-in browser URL" />
+                </DockPanel>
+                <WrapPanel Margin="0,5,0,0">
+                    <Button Content="Auto-Fill Page" Click="AutoFillPageClicked" Style="{StaticResource Primary}" Padding="9,3" FontSize="11" Margin="0,0,6,0"
+                            AutomationProperties.Name="Auto-Fill open WebView2 page" />
+                    <ToggleButton IsChecked="{Binding ColdRunEnabled, Mode=TwoWay}" Padding="8,2" FontSize="11" Margin="0,0,6,0"
+                                  AutomationProperties.Name="Cold Run toggle">
+                        <ToggleButton.Style>
+                            <Style TargetType="ToggleButton">
+                                <Setter Property="Content" Value="Cold Run: OFF" />
+                                <Setter Property="Background" Value="{DynamicResource HudOnlineBg}" />
+                                <Setter Property="Foreground" Value="{DynamicResource HudOnline}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource HudOnline}" />
+                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ToggleButton">
+                                            <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                                <Style.Triggers>
+                                    <Trigger Property="IsChecked" Value="True">
+                                        <Setter Property="Content" Value="Cold Run: ON" />
+                                        <Setter Property="Background" Value="{DynamicResource HudWarningBg}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource HudWarning}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource HudWarning}" />
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ToggleButton.Style>
+                    </ToggleButton>
+                    <Button Content="↗ Open in Chrome" Click="OpenChromeClicked" Style="{StaticResource Action}" Padding="8,2" FontSize="11" Margin="0,0,6,0"
+                            AutomationProperties.Name="Open in external Chrome" />
+                    <TextBlock Text="{Binding ChatBrowserStatus}" FontSize="10.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- Embedded WebView2 Body -->
+        <Grid Grid.Row="1" Background="{DynamicResource HudVoid}">
+            <wv2:WebView2 x:Name="InnerWebView" Visibility="Collapsed" />
+            <Border x:Name="EmptyPlaceholder" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                    CornerRadius="10" Padding="18" MaxWidth="340" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="BUILT-IN WEBVIEW2 BROWSER" Style="{StaticResource HudHeaderTag}" HorizontalAlignment="Center" />
+                    <TextBlock x:Name="PlaceholderMsg" Text="Paste a website or Google Form URL in Chat to browse and auto-fill right here. Submit is always manual."
+                               Foreground="{DynamicResource Muted}" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" Margin="0,6,0,10" />
+                    <Button Content="↗ Open in Chrome" Click="OpenChromeClicked" Style="{StaticResource Action}" HorizontalAlignment="Center" Padding="10,4" FontSize="11.5" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

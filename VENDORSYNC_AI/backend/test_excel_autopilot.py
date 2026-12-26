@@ -182,7 +182,7 @@ def test_excel_formula_safety_duplicate_locked_fallback_and_hindsight_learning(t
     jl = rl.json()
     assert jl["ok"] is True
     assert jl["fallback_used"] is True
-    assert jl["saved_path"].endswith("Vendor_Master_Test_filled.xlsx")
+    assert jl["saved_path"].endswith("Vendor_Master_Test_updated.xlsx")
     assert Path(jl["saved_path"]).exists()
 
     # 7. Paginated rows endpoint for Excel -> Browser bridge
@@ -192,3 +192,36 @@ def test_excel_formula_safety_duplicate_locked_fallback_and_hindsight_learning(t
     assert jr["total"] == 3
     assert jr["rows"][0]["canonical"]["gstin"] == "36AABCV4821K1Z5"
     assert jr["rows"][2]["canonical"]["company_legal_name"] == "Charminar Logistics Pvt. Ltd."
+
+
+def test_create_blank_excel_and_auto_save_readback(tmp_path: Path):
+    client, _ = _make_client(tmp_path)
+    target = tmp_path / "Vendors.xlsx"
+
+    rc = client.post("/api/excel/create-blank", json={"name": "Vendors.xlsx", "path": str(target)})
+    assert rc.status_code == 200, rc.text
+    assert target.exists()
+
+    rf = client.post("/api/excel/fill", json={
+        "path": str(target),
+        "row": {
+            "full_name": "Ravi Kumar",
+            "phone": "9876543210",
+            "email": "ravi@vayucloud.in",
+            "gstin": "36ABCDE1234F1Z5",
+            "city": "Hyderabad",
+        },
+        "mode": "append",
+    })
+    assert rf.status_code == 200, rf.text
+    assert rf.json()["ok"] is True
+
+    wb = openpyxl.load_workbook(str(target), data_only=True)
+    ws = wb.active
+    headers = [ws.cell(1, c).value for c in range(1, ws.max_column + 1)]
+    row2 = {headers[c - 1]: ws.cell(2, c).value for c in range(1, ws.max_column + 1)}
+    wb.close()
+    assert row2["Primary Contact"] == "Ravi Kumar"
+    assert row2["Email"] == "ravi@vayucloud.in"
+    assert row2["GSTIN"] == "36ABCDE1234F1Z5"
+    assert row2["City"] == "Hyderabad"

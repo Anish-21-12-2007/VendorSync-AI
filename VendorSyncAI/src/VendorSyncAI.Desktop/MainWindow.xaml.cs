@@ -41,6 +41,8 @@ public partial class MainWindow : Window
         vm.VoiceDraftPlaced += ReturnFromVoiceDraft;
         vm.BrowserNavigateRequested += NavigateWorkbenchBrowser;
         vm.SendExcelRowToBrowserRequested += OnSendExcelRowToBrowser;
+        vm.ChatBrowserOpenRequested += OnChatBrowserOpenRequested;
+        vm.ChatBrowserFillDelegate = (fields, pdfs) => ChatPanel.FillBrowserDictionaryAsync(fields, pdfs);
         vm.TerminalOutputPosted += OnTerminalOutputPosted;
         vm.PropertyChanged += OnWorkspaceChanged;
 
@@ -72,8 +74,12 @@ public partial class MainWindow : Window
             ShellRoot.Visibility = Visibility.Visible;
             vm.OpenAssistantPage(destination);
         }, demoFixtures);
-        ReturnToDeck.Visibility = Visibility.Visible;
-        ShowDeck(this, new RoutedEventArgs());
+        // Chat-First Workspace: land directly on Chat instead of the legacy multi-tab deck,
+        // while VendorDeck runs managed backend/watcher/demo services silently in the background.
+        ReturnToDeck.Visibility = Visibility.Collapsed;
+        DeckHost.Visibility = Visibility.Collapsed;
+        ShellRoot.Visibility = Visibility.Visible;
+        vm.OpenAssistantPage("Conversation");
         deck.Start();
     }
 
@@ -215,6 +221,13 @@ public partial class MainWindow : Window
         if (disposed || exiting) return;
         vm.AutopilotUrlInput = url;
         _ = BrowserAutopilotPanel.NavigateAndInspectAsync(url, autoFill: true);
+    }
+
+    private void OnChatBrowserOpenRequested(string url, bool autoFill)
+    {
+        if (disposed || exiting) return;
+        if (!vm.InChat) vm.OpenAssistantPage("Conversation");
+        _ = ChatPanel.OpenInBuiltInBrowserAsync(url, autoFill);
     }
 
     private void OnTerminalOutputPosted(string text)
@@ -591,6 +604,8 @@ public partial class MainWindow : Window
         vm.VoiceDraftPlaced -= ReturnFromVoiceDraft;
         vm.BrowserNavigateRequested -= NavigateWorkbenchBrowser;
         vm.SendExcelRowToBrowserRequested -= OnSendExcelRowToBrowser;
+        vm.ChatBrowserOpenRequested -= OnChatBrowserOpenRequested;
+        vm.ChatBrowserFillDelegate = null;
         vm.TerminalOutputPosted -= OnTerminalOutputPosted;
         vm.PropertyChanged -= OnWorkspaceChanged;
         WorkbenchXterm.InputReceived -= OnWorkbenchXtermInput;
@@ -599,6 +614,7 @@ public partial class MainWindow : Window
         WorkbenchMonaco.DisposeHost();
         WorkbenchBrowser.DisposeHost();
         BrowserAutopilotPanel.DisposeHost();
+        ChatPanel.DisposeBrowser();
         voiceWindow?.Close();
         workWindow?.Close();
         computerUseBadge?.Close();

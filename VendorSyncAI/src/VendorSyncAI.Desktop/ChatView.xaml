@@ -185,8 +185,28 @@
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid Background="{DynamicResource DeckGlow}">
+    <Grid Background="{DynamicResource DeckGlow}" AllowDrop="True" DragOver="ChatDragOver" Drop="ChatDropped">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="420" />
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition>
+                <ColumnDefinition.Style>
+                    <Style TargetType="ColumnDefinition">
+                        <Setter Property="Width" Value="0" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsChatBrowserOpen}" Value="True">
+                                <Setter Property="Width" Value="1.05*" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ColumnDefinition.Style>
+            </ColumnDefinition>
+        </Grid.ColumnDefinitions>
+
+        <!-- LEFT: Chat-First Workspace (Connected Excel + Paste/Save Link + Messages + Cards + Composer) -->
+        <Grid Grid.Column="0">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition MaxHeight="195">
@@ -203,7 +223,91 @@
             </RowDefinition>
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0">
+        <!-- Connected Workspace Bar (Excel Pill + Paste/Save Link Bar) -->
+        <Border Grid.Row="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="14,8">
+            <StackPanel MaxWidth="920" HorizontalAlignment="Stretch">
+                <!-- Row A: Connected Excel Pill & Browser Toggle -->
+                <DockPanel Margin="0,0,0,6">
+                    <Button DockPanel.Dock="Right" Content="{Binding ChatBrowserToggleLabel}" Click="ToggleChatBrowser"
+                            Style="{StaticResource Action}" Padding="10,4" FontSize="11.5" Margin="8,0,0,0"
+                            ToolTip="Show or hide the built-in WebView2 browser" AutomationProperties.Name="Toggle built-in browser" />
+                    <WrapPanel VerticalAlignment="Center">
+                        <!-- Disconnected state -->
+                        <StackPanel Orientation="Horizontal">
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasConnectedExcel}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Button Content="Connect Excel (.xlsx)" Click="ConnectExcelClicked" Style="{StaticResource Action}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0"
+                                    AutomationProperties.Name="Connect Excel workbook" />
+                            <Button Content="+ New Excel" Click="NewExcelClicked" Style="{StaticResource Action}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0"
+                                    AutomationProperties.Name="Create new Excel workbook" />
+                        </StackPanel>
+                        <!-- Connected Excel pill -->
+                        <Border Background="{DynamicResource HudOnlineBg}" BorderBrush="{DynamicResource HudOnline}" BorderThickness="1" CornerRadius="12" Padding="10,3" Margin="0,0,8,0"
+                                Visibility="{Binding HasConnectedExcel, Converter={StaticResource Visible}}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="&#xE9F9;" Style="{StaticResource Glyph}" FontSize="11.5" Foreground="{DynamicResource HudOnline}" Margin="0,0,5,0" />
+                                <TextBlock Text="{Binding ConnectedExcelName}" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <TextBlock Text="{Binding ConnectedExcelSummary}" FontSize="10.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <Button Content="Open in Excel" Click="OpenExcelClicked" Style="{StaticResource HudMiniButton}" Padding="6,1" FontSize="10.5" Margin="0,0,4,0" />
+                                <Button Content="Disconnect" Click="DisconnectExcelClicked" Style="{StaticResource HudMiniButton}" Padding="6,1" FontSize="10.5" />
+                            </StackPanel>
+                        </Border>
+                    </WrapPanel>
+                </DockPanel>
+
+                <!-- Row B: Paste Link & Save Bar + Saved Link Chips -->
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="6,0,0,0">
+                        <Button Content="Open" Click="OpenPastedLink" Style="{StaticResource Primary}" Padding="12,4" FontSize="11.5" Margin="0,0,5,0"
+                                AutomationProperties.Name="Open pasted URL in built-in browser" />
+                        <Button Content="Save Link" Click="SavePastedLink" Style="{StaticResource Action}" Padding="10,4" FontSize="11.5"
+                                AutomationProperties.Name="Save pasted URL" />
+                    </StackPanel>
+                    <Grid>
+                        <TextBox x:Name="ChatLinkBox" Text="{Binding ChatLinkInput, UpdateSourceTrigger=PropertyChanged}" KeyDown="ChatLinkKeyDown"
+                                 Padding="9,4" FontSize="12" FontFamily="Cascadia Code, Consolas"
+                                 Background="{DynamicResource HudInputBg}" Foreground="{DynamicResource Ink}" BorderBrush="{DynamicResource Line}"
+                                 AutomationProperties.Name="Paste website or Google Form URL" />
+                        <TextBlock Text="Paste website or Google Form URL…" Margin="10,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                   Foreground="{DynamicResource Muted}" FontSize="11.5" TextTrimming="CharacterEllipsis">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=ChatLinkBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                </DockPanel>
+                <WrapPanel Margin="0,5,0,0" Visibility="{Binding HasSavedLinks, Converter={StaticResource Visible}}">
+                    <ItemsControl ItemsSource="{Binding SavedLinks}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,6,2">
+                                <Button Content="{Binding Label}" MaxWidth="180" Click="OpenSavedChatLink" Style="{StaticResource Action}" Padding="8,2" FontSize="11" />
+                                <Button Content="&#215;" Click="DeleteSavedChatLink" Style="{StaticResource GhostButton}" Padding="4,1" FontSize="10.5" AutomationProperties.Name="Delete saved link" />
+                            </StackPanel>
+                        </DataTemplate></ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding ChatLinkStatus}" FontSize="10.5" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="6,0,0,0"
+                               Visibility="{Binding HasChatLinkStatus, Converter={StaticResource Visible}}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1">
             <ScrollViewer x:Name="MessagesScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" ScrollChanged="OnScroll">
                 <StackPanel MaxWidth="800" HorizontalAlignment="Stretch" Margin="24,28,24,14">
                     <ItemsControl ItemsSource="{Binding SelectedThread.Messages}">
@@ -411,7 +515,74 @@
             </Grid>
         </Grid>
 
-        <StackPanel Grid.Row="1" MaxWidth="800" HorizontalAlignment="Stretch" Margin="24,0,24,24">
+        <StackPanel Grid.Row="2" MaxWidth="800" HorizontalAlignment="Stretch" Margin="24,0,24,20">
+            <!-- Inline Compliance / Fraud Alert Cards -->
+            <ItemsControl ItemsSource="{Binding ChatInlineAlerts}" Margin="0,0,0,6"
+                          Visibility="{Binding HasChatInlineAlerts, Converter={StaticResource Visible}}">
+                <ItemsControl.ItemTemplate><DataTemplate>
+                    <Border CornerRadius="8" Padding="10,6" Margin="0,0,0,4" BorderThickness="1">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="Background" Value="{DynamicResource HudOnlineBg}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource HudOnline}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsWarning}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource HudWarningBg}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource HudWarning}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsHighRisk}" Value="True">
+                                        <Setter Property="Background" Value="{DynamicResource HudDangerBg}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource HudDanger}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <TextBlock Text="{Binding Title}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Detail}" FontSize="10.8" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,1,0,0" />
+                        </StackPanel>
+                    </Border>
+                </DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Inline PDF/Photo Target Choice Card -->
+            <Border Background="{DynamicResource HudElevated}" BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,6"
+                    Visibility="{Binding HasPendingChatDocChoice, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding PendingChatDocChoice.SummaryText}" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,8" />
+                    <WrapPanel>
+                        <Button Content="Fill Connected Excel" Click="ChooseFillExcel" Style="{StaticResource Primary}" Padding="11,4" FontSize="11.5" Margin="0,0,6,0" />
+                        <Button Content="Fill Open Website" Click="ChooseFillWebsite" Style="{StaticResource Action}" Padding="11,4" FontSize="11.5" Margin="0,0,6,0" />
+                        <Button Content="Fill Both" Click="ChooseFillBoth" Style="{StaticResource Action}" Padding="11,4" FontSize="11.5" Margin="0,0,6,0" />
+                        <Button Content="Dismiss" Click="DismissDocChoice" Style="{StaticResource GhostButton}" Padding="9,4" FontSize="11.5" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Inline Locked-Excel Alert Card -->
+            <Border Background="{DynamicResource HudWarningBg}" BorderBrush="{DynamicResource HudWarning}" BorderThickness="1" CornerRadius="10" Padding="12,9" Margin="0,0,0,6"
+                    Visibility="{Binding HasPendingExcelLockNotice, Converter={StaticResource Visible}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding PendingExcelLockNotice.Message}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,7" />
+                    <WrapPanel>
+                        <Button Content="Retry" Click="RetryLockedExcel" Style="{StaticResource Primary}" Padding="10,4" FontSize="11.5" Margin="0,0,6,0" />
+                        <Button Content="Open Copy" Click="OpenLockedExcelCopy" Style="{StaticResource Action}" Padding="10,4" FontSize="11.5" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Inline Teach-by-Correction Rule Card -->
+            <Border Background="{DynamicResource HudPurpleBg}" BorderBrush="{DynamicResource HudPurple}" BorderThickness="1" CornerRadius="10" Padding="11,8" Margin="0,0,0,6"
+                    Visibility="{Binding HasPendingRuleSuggestion, Converter={StaticResource Visible}}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Button Content="Ignore" Click="IgnoreRuleChat" Style="{StaticResource GhostButton}" Padding="8,3" FontSize="11" Margin="0,0,4,0" />
+                        <Button Content="Save Rule" Click="SaveRuleChat" Style="{StaticResource Primary}" Padding="10,3" FontSize="11" />
+                    </StackPanel>
+                    <TextBlock Text="{Binding PendingRuleSuggestion.PromptText}" FontSize="11.5" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                </DockPanel>
+            </Border>
+
             <TextBlock Visibility="{Binding HasStorageNotice,Converter={StaticResource Visible}}" Text="{Binding StorageStatus}"
                        Foreground="{DynamicResource Alert}" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,6" />
             <TextBlock controls:Motion.Enter="Rise" Visibility="{Binding HasFeedback,Converter={StaticResource Visible}}" Text="{Binding Feedback}"
@@ -546,6 +717,13 @@
                                     Visibility="{Binding CanShowComposerRevision,Converter={StaticResource Visible}}" Margin="6,0,0,0" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Style="{StaticResource Action}" Click="AttachDocClicked" IsEnabled="{Binding Editable}" Padding="10,6" Margin="0,0,7,0"
+                                    ToolTip="Attach PDF, Photo (.png/.jpg), or Excel (.xlsx)" AutomationProperties.Name="Attach PDF or Photo">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Style="{StaticResource Glyph}" FontSize="13" Text="&#xE723;" Foreground="{DynamicResource Accent}" Margin="0,0,5,0" />
+                                    <TextBlock Text="Attach PDF/Photo" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource CircleButton}" Click="OpenFolderMenu" IsEnabled="{Binding Editable}" Padding="0" Margin="0,0,7,0"
                                     ToolTip="Open a project or authorize a folder" AutomationProperties.Name="Attach folder">
                                 <Button.ContextMenu>
@@ -620,5 +798,15 @@
                 </Button>
             </UniformGrid>
         </StackPanel>
+        </Grid>
+
+        <!-- Splitter -->
+        <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                      Background="{DynamicResource Line}" ResizeDirection="Columns" Cursor="SizeWE"
+                      Visibility="{Binding IsChatBrowserOpen, Converter={StaticResource Visible}}" />
+
+        <!-- RIGHT: Collapsible Inbuilt WebView2 Browser -->
+        <local:ChatBrowserPane x:Name="BuiltInBrowser" Grid.Column="2"
+                               Visibility="{Binding IsChatBrowserOpen, Converter={StaticResource Visible}}" />
     </Grid>
 </UserControl>

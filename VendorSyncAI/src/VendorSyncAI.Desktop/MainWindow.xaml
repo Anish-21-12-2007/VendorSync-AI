@@ -115,10 +115,10 @@
                             <TextBlock Text="New task" FontSize="14" FontWeight="SemiBold" />
                         </DockPanel>
                     </Button>
-                    <Button Command="{Binding CommandCenter}" AutomationProperties.Name="Chat / Assistant" Tag="{Binding InChat}" Style="{StaticResource Navigation}">
+                    <Button Command="{Binding CommandCenter}" AutomationProperties.Name="Chat" Tag="{Binding InChat}" Style="{StaticResource Navigation}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE8BD;" Width="30" />
-                            <TextBlock Text="Chat / Assistant" VerticalAlignment="Center" />
+                            <TextBlock Text="Chat" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button Command="{Binding MemoryPage}" AutomationProperties.Name="Memory &amp; Rules" Tag="{Binding InMemory}" Style="{StaticResource Navigation}">
@@ -127,16 +127,10 @@
                             <TextBlock Text="Memory &amp; Rules" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Command="{Binding BrowserAutopilotPage}" AutomationProperties.Name="Browser Autopilot" Tag="{Binding InBrowserAutopilot}" Style="{StaticResource Navigation}">
+                    <Button Command="{Binding Settings}" AutomationProperties.Name="Settings" Tag="{Binding InSettings}" Style="{StaticResource Navigation}">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE774;" Width="30" />
-                            <TextBlock Text="Browser Autopilot" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Command="{Binding ExcelAutopilotPage}" AutomationProperties.Name="Excel Autopilot" Tag="{Binding InExcelAutopilot}" Style="{StaticResource Navigation}">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE9F9;" Width="30" />
-                            <TextBlock Text="Excel Autopilot" VerticalAlignment="Center" />
+                            <TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE713;" Width="30" />
+                            <TextBlock Text="Settings" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Border Height="1" Background="{DynamicResource Line}" Margin="8,14,8,14" />

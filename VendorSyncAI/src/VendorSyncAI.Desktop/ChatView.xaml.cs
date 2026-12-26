@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Microsoft.Win32;
 using VendorSyncAI.Core;
 using VendorSyncAI.Desktop.Controls;
 
@@ -156,4 +157,112 @@ public partial class ChatView : UserControl
         preview.KeyDown += (_, args) => { if (args.Key == Key.Escape) preview.Close(); };
         preview.Show();
     }
+
+    internal Task OpenInBuiltInBrowserAsync(string url, bool autoFill = false) =>
+        BuiltInBrowser.OpenAndOptionallyFillAsync(url, autoFill);
+
+    internal Task<int> FillBrowserDictionaryAsync(Dictionary<string, string> fields, IReadOnlyList<string> pdfPaths) =>
+        BuiltInBrowser.FillDictionaryAsync(fields, pdfPaths);
+
+    internal void DisposeBrowser() => BuiltInBrowser.DisposeHost();
+
+    private void ToggleChatBrowser(object sender, RoutedEventArgs e)
+    {
+        Vm.IsChatBrowserOpen = !Vm.IsChatBrowserOpen;
+        if (Vm.IsChatBrowserOpen && !string.IsNullOrWhiteSpace(Vm.ChatBrowserUrl))
+            _ = BuiltInBrowser.OpenAndOptionallyFillAsync(Vm.ChatBrowserUrl, autoFill: false);
+    }
+
+    private async void ConnectExcelClicked(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog { Title = "Connect Excel workbook", Filter = "Excel workbooks (*.xlsx)|*.xlsx" };
+        if (dlg.ShowDialog(Window.GetWindow(this)) == true)
+            await Vm.ConnectExcelFileAsync(dlg.FileName);
+    }
+
+    private async void NewExcelClicked(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Title = "Create new Excel workbook",
+            Filter = "Excel workbooks (*.xlsx)|*.xlsx",
+            FileName = "Vendors.xlsx"
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) == true)
+        {
+            string reply = await Vm.CreateAndConnectExcelAsync(dlg.FileName);
+            Vm.SelectedThread.Messages.Add(new Message("VendorSync AI", reply));
+        }
+    }
+
+    private void OpenExcelClicked(object sender, RoutedEventArgs e) => Vm.OpenConnectedExcel();
+    private void DisconnectExcelClicked(object sender, RoutedEventArgs e) => Vm.DisconnectExcel();
+
+    private void OpenPastedLink(object sender, RoutedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(Vm.ChatLinkInput))
+            Vm.OpenUrlInChatBrowser(Vm.ChatLinkInput, autoFill: false);
+    }
+
+    private void ChatLinkKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && !string.IsNullOrWhiteSpace(Vm.ChatLinkInput))
+        {
+            Vm.OpenUrlInChatBrowser(Vm.ChatLinkInput, autoFill: false);
+            e.Handled = true;
+        }
+    }
+
+    private void SavePastedLink(object sender, RoutedEventArgs e) => Vm.SaveChatLink(Vm.ChatLinkInput);
+
+    private void OpenSavedChatLink(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: SavedLink link })
+        {
+            Vm.ChatLinkInput = link.Url;
+            Vm.OpenUrlInChatBrowser(link.Url, autoFill: false);
+        }
+    }
+
+    private void DeleteSavedChatLink(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: SavedLink link })
+            Vm.RemoveChatLink(link);
+    }
+
+    private async void AttachDocClicked(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Attach PDF, Photo, or Excel file",
+            Filter = "Supported files (*.pdf;*.png;*.jpg;*.jpeg;*.xlsx)|*.pdf;*.png;*.jpg;*.jpeg;*.xlsx|All files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(Window.GetWindow(this)) == true)
+            await Vm.HandleChatFileDropAsync(dlg.FileName, Vm.Input);
+    }
+
+    private void ChatDragOver(object sender, DragEventArgs e)
+    {
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private async void ChatDropped(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+        foreach (string f in files.Take(3))
+            await Vm.HandleChatFileDropAsync(f, Vm.Input);
+    }
+
+    private async void ChooseFillExcel(object sender, RoutedEventArgs e) => await Vm.ExecutePendingDocChoiceAsync("excel");
+    private async void ChooseFillWebsite(object sender, RoutedEventArgs e) => await Vm.ExecutePendingDocChoiceAsync("browser");
+    private async void ChooseFillBoth(object sender, RoutedEventArgs e) => await Vm.ExecutePendingDocChoiceAsync("both");
+    private void DismissDocChoice(object sender, RoutedEventArgs e) => Vm.DismissPendingDocChoice();
+    private async void RetryLockedExcel(object sender, RoutedEventArgs e) => await Vm.RetryPendingExcelLockAsync();
+    private void OpenLockedExcelCopy(object sender, RoutedEventArgs e)
+    {
+        if (Vm.PendingExcelLockNotice is { } n) Vm.OpenConnectedExcel(n.SavedCopyPath);
+    }
+    private async void SaveRuleChat(object sender, RoutedEventArgs e) => await Vm.SavePendingRuleAsync();
+    private void IgnoreRuleChat(object sender, RoutedEventArgs e) => Vm.IgnorePendingRule();
 }
