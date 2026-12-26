@@ -191,6 +191,15 @@ internal sealed class VendorServices : IDisposable
         return result ?? throw new InvalidDataException();
     }
 
+    internal async Task<JsonNode> PostForm(string path, MultipartFormDataContent form, CancellationToken token = default)
+    {
+        using var response = await Api.PostAsync("api/" + path, form, token);
+        var result = await response.Content.ReadFromJsonAsync<JsonNode>(token);
+        if (!response.IsSuccessStatusCode)
+            throw new InvalidOperationException(result?["detail"]?.ToString() ?? response.StatusCode.ToString());
+        return result ?? throw new InvalidDataException();
+    }
+
     internal async IAsyncEnumerable<JsonObject> Stream([EnumeratorCancellation] CancellationToken token)
     {
         using var stream = await Api.GetStreamAsync("api/runs/stream", token);

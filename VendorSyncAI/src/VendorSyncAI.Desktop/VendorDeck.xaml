@@ -51,6 +51,7 @@
 <Button Style="{StaticResource Nav}" Click="Navigate" Tag="3" AutomationProperties.Name="Audit &amp; Receipts"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9F9;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Audit &amp; Receipts"/></StackPanel></Button>
 <Button Style="{StaticResource Nav}" Click="Navigate" Tag="4" AutomationProperties.Name="Chat / Assistant"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BD;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Chat / Assistant"/></StackPanel></Button>
 <Button Style="{StaticResource Nav}" Click="Navigate" Tag="6" AutomationProperties.Name="Browser Autopilot"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE8BD;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Browser Autopilot"/></StackPanel></Button>
+<Button Style="{StaticResource Nav}" Click="Navigate" Tag="8" AutomationProperties.Name="Excel Autopilot"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE9F9;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Excel Autopilot"/></StackPanel></Button>
 <Button Style="{StaticResource Nav}" Click="Navigate" Tag="5" AutomationProperties.Name="Settings"><StackPanel Orientation="Horizontal"><TextBlock FontFamily="Segoe MDL2 Assets" Text="&#xE713;" VerticalAlignment="Center" Margin="0,0,12,0"/><TextBlock Text="Settings"/></StackPanel></Button>
      </StackPanel>
     </StackPanel>

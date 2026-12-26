@@ -69,9 +69,18 @@ public sealed partial class HindsightClient
                 }
                 foreach (var item in remove)
                 {
-                    if (item.Id.StartsWith("fact:", StringComparison.Ordinal)) mirror.Facts.Remove(item.Key!);
-                    mirror.Rules.RemoveAll(e => DocumentKey(e) == item.DocumentId);
-                    mirror.Documents.RemoveAll(e => DocumentKey(e) == item.DocumentId);
+                    if (item.Id.StartsWith("fact:", StringComparison.Ordinal) && item.Key != null)
+                        mirror.Facts.Remove(item.Key);
+                    if (item.DocumentId != null)
+                    {
+                        foreach (var factKey in mirror.Facts
+                                     .Where(kv => DocumentKey(kv.Value) == item.DocumentId)
+                                     .Select(kv => kv.Key)
+                                     .ToArray())
+                            mirror.Facts.Remove(factKey);
+                    }
+                    mirror.Rules.RemoveAll(e => DocumentKey(e) == item.DocumentId || (item.Id.StartsWith("rule:", StringComparison.Ordinal) && e.Key == item.Key));
+                    mirror.Documents.RemoveAll(e => DocumentKey(e) == item.DocumentId || (item.Id.StartsWith("doc:", StringComparison.Ordinal) && e.Key == item.Key));
                     if (item.DocumentId != null)
                         mirror.DeletedDocuments[DocumentFingerprint(item.DocumentId)] = DateTimeOffset.UtcNow;
                     if (Config.IsCloudConfigured && !all && item.DocumentId != null)

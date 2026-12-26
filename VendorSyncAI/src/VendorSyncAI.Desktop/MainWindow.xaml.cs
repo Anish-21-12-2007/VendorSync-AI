@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         vm.VoiceModeWindowRequested += ShowVoiceModeWindow;
         vm.VoiceDraftPlaced += ReturnFromVoiceDraft;
         vm.BrowserNavigateRequested += NavigateWorkbenchBrowser;
+        vm.SendExcelRowToBrowserRequested += OnSendExcelRowToBrowser;
         vm.TerminalOutputPosted += OnTerminalOutputPosted;
         vm.PropertyChanged += OnWorkspaceChanged;
 
@@ -207,6 +208,13 @@ public partial class MainWindow : Window
         vm.SelectedWorkbenchTab = 3;
         if (!vm.ShowWorkbench) vm.ShowWorkbench = true;
         _ = WorkbenchBrowser.NavigateAsync(url);
+    }
+
+    private void OnSendExcelRowToBrowser(string url, Dictionary<string, string> fields)
+    {
+        if (disposed || exiting) return;
+        vm.AutopilotUrlInput = url;
+        _ = BrowserAutopilotPanel.NavigateAndInspectAsync(url, autoFill: true);
     }
 
     private void OnTerminalOutputPosted(string text)
@@ -582,6 +590,7 @@ public partial class MainWindow : Window
         vm.VoiceModeWindowRequested -= ShowVoiceModeWindow;
         vm.VoiceDraftPlaced -= ReturnFromVoiceDraft;
         vm.BrowserNavigateRequested -= NavigateWorkbenchBrowser;
+        vm.SendExcelRowToBrowserRequested -= OnSendExcelRowToBrowser;
         vm.TerminalOutputPosted -= OnTerminalOutputPosted;
         vm.PropertyChanged -= OnWorkspaceChanged;
         WorkbenchXterm.InputReceived -= OnWorkbenchXtermInput;
@@ -589,6 +598,7 @@ public partial class MainWindow : Window
         WorkbenchXterm.DisposeHost();
         WorkbenchMonaco.DisposeHost();
         WorkbenchBrowser.DisposeHost();
+        BrowserAutopilotPanel.DisposeHost();
         voiceWindow?.Close();
         workWindow?.Close();
         computerUseBadge?.Close();

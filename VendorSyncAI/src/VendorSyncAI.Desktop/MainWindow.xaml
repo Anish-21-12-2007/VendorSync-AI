@@ -133,6 +133,12 @@
                             <TextBlock Text="Browser Autopilot" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Command="{Binding ExcelAutopilotPage}" AutomationProperties.Name="Excel Autopilot" Tag="{Binding InExcelAutopilot}" Style="{StaticResource Navigation}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Style="{StaticResource Glyph}" FontSize="15" Text="&#xE9F9;" Width="30" />
+                            <TextBlock Text="Excel Autopilot" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Border Height="1" Background="{DynamicResource Line}" Margin="8,14,8,14" />
                 </StackPanel>
 
@@ -463,6 +469,7 @@
                     <local:AgentsView x:Name="AgentsPanel" controls:Motion.Enter="Page" Visibility="{Binding InAgents,Converter={StaticResource Visible}}" />
                     <local:MemoryView x:Name="MemoryPanel" controls:Motion.Enter="Page" Visibility="{Binding InMemory,Converter={StaticResource Visible}}" />
                     <local:BrowserAutopilotView x:Name="BrowserAutopilotPanel" controls:Motion.Enter="Page" Visibility="{Binding InBrowserAutopilot,Converter={StaticResource Visible}}" />
+                    <local:ExcelAutopilotView x:Name="ExcelAutopilotPanel" controls:Motion.Enter="Page" Visibility="{Binding InExcelAutopilot,Converter={StaticResource Visible}}" />
                     <local:TasksTimelineView x:Name="TasksTimelinePanel" controls:Motion.Enter="Page" Visibility="{Binding InHistory,Converter={StaticResource Visible}}" />
                     <local:SystemMonitorView x:Name="SystemMonitorPanel" controls:Motion.Enter="Page" Visibility="{Binding InSystemMonitor,Converter={StaticResource Visible}}" />
                 </Grid>

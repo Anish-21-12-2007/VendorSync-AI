@@ -20,6 +20,7 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from config import get_settings
+from excel_ops import create_excel_router
 from runs import router as runs_router, runs
 from hindsight_memory import (
     LAYER_COMPANY_DATA,
@@ -105,6 +106,7 @@ app = FastAPI(
 )
 
 app.include_router(runs_router)
+app.include_router(create_excel_router(lambda: state.memory))
 
 
 @app.middleware("http")

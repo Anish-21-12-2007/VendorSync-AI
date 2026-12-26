@@ -149,7 +149,7 @@ internal sealed partial class WorkspaceViewModel
     public bool InMemory => page == "Memory";
     public bool InSystemMonitor => page == "System monitor";
     public bool InApplicationSection => InProjects || InEditor || InWorkspaces || InTerminal;
-    public bool IsSpaciousPage => InComputerUse || InProjects || InEditor || InWorkspaces || InTerminal || InSettings || InBrowserAutopilot;
+    public bool IsSpaciousPage => InComputerUse || InProjects || InEditor || InWorkspaces || InTerminal || InSettings || InBrowserAutopilot || InExcelAutopilot;
     public bool IsWorkbenchOpen => showWorkbench;
     public bool IsSidebarOpen { get => isSidebarOpen; set => Set(ref isSidebarOpen, value); }
     public int SettingsTabIndex { get => settingsTabIndex; set => Set(ref settingsTabIndex, Math.Clamp(value, 0, 4)); }
@@ -163,7 +163,7 @@ internal sealed partial class WorkspaceViewModel
         : HindsightStandaloneEnabled
             ? (IsHindsightCloudActive ? "Hindsight Cloud" : "Hindsight Local")
             : "Connect AI";
-    public string HeaderTitle => InChat ? SelectedThread.Title : InBrowserAutopilot ? "Browser Autopilot" : Page;
+    public string HeaderTitle => InChat ? SelectedThread.Title : InBrowserAutopilot ? "Browser Autopilot" : InExcelAutopilot ? "Excel Autopilot" : Page;
     public bool IsTaskRunningOrReview => busy || CanReview;
 
     public string StreamingReplyText

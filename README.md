@@ -2,7 +2,7 @@
 
 [VendorSync AI repository](https://github.com/Anish-21-12-2007/VendorSync-AI)
 
-Native .NET 10 WPF procurement workspace for Windows featuring the electric-indigo **`V` logo**, fixed **Floating Chat Bar**, minimal glowing-circle & animated-wave **Voice UI**, **Hindsight Cloud** cross-chat memory, local **Ollama (`qwen3:8b`)**, FastAPI backend, C++ native file watcher, and **Chrome CDP** 11-field supplier form autopilot.
+Native .NET 10 WPF procurement workspace for Windows featuring an **AI-native Split-Screen WebView2 Compliance Browser**, **Two-Way Excel Auto-Fill** (`PDF/Photo/Hindsight → Excel` and `Excel → Browser`), the electric-indigo **`V` logo**, fixed **Floating Chat Bar**, minimal glowing-circle & animated-wave **Voice UI**, **Hindsight Cloud** procedural learning memory, local **Ollama (`qwen3:8b`)**, FastAPI backend, C++ native file watcher, and **Chrome CDP** fallback (`↗ Open in Chrome`).
 
 ## Demo Video & Screenshots
 
@@ -28,14 +28,24 @@ Native .NET 10 WPF procurement workspace for Windows featuring the electric-indi
 
 ## Architecture Overview
 
-- **`VendorSyncAI/` (.NET 10 WPF Desktop)** — Native Windows workspace (`VendorSyncAI.slnx`, 14 projects): `Core`, `Providers`, `Security`, `Storage`, `Tools`, `Voice`, and `Desktop` (including `MainWindow`, `WorkWindow` Floating Chat Bar, `VoiceModeWindow` + `VoiceWaveOrbControl`, and `VendorDeck` status bar).
-- **`VENDORSYNC_AI/backend/` (FastAPI on `:8000`)** — Field mapping, dossier management, receipt logging, Hindsight Cloud (`live_cloud`) + `local_mirror` cascade memory, and Ollama/cloud LLM adapter.
+- **`VendorSyncAI/` (.NET 10 WPF Desktop)** — Native Windows workspace (`VendorSyncAI.slnx`, 14 projects): `Core`, `Providers`, `Security`, `Storage` (incl. `ComplianceGuard`, `ProceduralRules`, `HindsightClient`), `Tools` (`ChromeFormAutopilot`), `Voice`, and `Desktop` (`BrowserAutopilotView` + `EmbeddedWebViewHost`, `ExcelAutopilotView`, `MainWindow`, `WorkWindow`, `VoiceModeWindow`, and `VendorDeck`).
+- **`VENDORSYNC_AI/backend/` (FastAPI on `:8000`)** — Field mapping, two-way Excel & OCR endpoints (`excel_ops.py`: `openpyxl`, `pdfplumber`, `rapidocr-onnxruntime`), dossier management, receipt logging, Hindsight Cloud (`live_cloud`) + `local_mirror` cascade memory, and Ollama/cloud LLM adapter.
 - **`VENDORSYNC_AI/native_watcher/` (C++17)** — Sub-millisecond filesystem watcher (`vendorsync_watcher.exe`) for incoming supplier JSON/PDF drops.
 - **`VENDORSYNC_AI/automation/` (Playwright / Chrome CDP)** — Connects to real Chrome over CDP to scrape, map, fill fields, attach PDFs, and verify DOM readback without auto-submitting.
 - **`VENDORSYNC_AI/portals/` (`:3001`) & `test_website/` (`:3010`)** — Optional loopback mock portals and KYC/Procurement/Inspector test site (`--demo-fixtures`).
 
 ## Key Features
 
+- **Split-Screen WebView2 Compliance Browser** — Embedded `Microsoft.Web.WebView2` browser (isolated persistent profile under `%LOCALAPPDATA%\VendorSyncAI\webview2\default\`) paired side-by-side with a Copilot & Compliance Review pane:
+  - **Cold Run vs. Hindsight Demo Mode**: one-click **`Cold Run (Bypass Memory)`** toggle (`0 / 11` baseline) and **`Compare: Cold vs. Hindsight`** card.
+  - **Teach-by-Correction Procedural Rules**: detects manual edits inside WebView2 and offers non-blocking **`Save Rule` / `Ignore`** prompts (`field_mapping_rule`, `format_preference`, `compliance_policy`) synced to Hindsight Cloud & Local Mirror for unseen portals.
+  - **`Why?` Provenance & Live Learning Metrics**: every field carries a source badge (`Hindsight Fact`, `Learned Rule`, `From PDF`, `Needs Input`, `Conflict`), expandable `Why?` provenance, and run stats (`Auto-filled`, `Manual fixes`, `Compliance flags`, `Est. saved`).
+  - **Compliance & Bank-Fraud Discrepancy Guardrails**: deterministic GSTIN format + Indian state code (`36` = Telangana), GSTIN↔PAN consistency check, IFSC format validation, and **`HIGH RISK: Bank details changed from previously verified record`** alerts (masked digits + prior record citation + `Acknowledge Risk`).
+  - **PDF Dropzone** (`FlateDecode` local extraction) and one-click **`↗ Open in Chrome`** CDP fallback — **Submit is always manual**.
+- **Two-Way Excel Auto-Fill (`Excel Autopilot`)** — Fast open-source stack (`openpyxl`, `pdfplumber`, `rapidocr-onnxruntime`):
+  - **`PDF / Photo / Hindsight → Excel`**: `POST /api/extract-document` extracts fields from digital PDFs (`pdfplumber`) or photos/scanned PDFs (`rapidocr-onnxruntime`) + compliance/fraud checks; `POST /api/excel/inspect` streams headers + 3 sample rows (never sending rows to the LLM) and maps custom columns (`Tax Reg No`, `Vendor Acct`) via Hindsight recall + optional `qwen3:8b`; `POST /api/excel/fill` **never overwrites formulas** (`=IF(...)`, `=COUNTA(...)`), flags duplicate GSTINs, saves to `<name>_filled.xlsx` if locked by Excel, and learns column mappings in Hindsight.
+  - **`Excel → Browser Autopilot`**: paginated `POST /api/excel/rows` displays vendor rows with a **`Fill in Browser →`** button that loads any row into Browser Autopilot and fills the active web form (unsubmitted).
+  - Includes a 1-click **`Create Sample Vendor Master.xlsx`** demo generator.
 - **100% VendorSync AI Rebrand & Minimal `V` Logo** — Solution (`VendorSyncAI.slnx`), all 14 `.csproj` projects, namespaces, executable (`VendorSyncAI.Desktop.exe`), packaging manifest, multi-resolution `VendorSync.ico` / `VendorSync.svg`, sidebar emblem, tray tooltip, floating bar, and docs branded as **VendorSync AI**.
 - **Redesigned Floating Chat Bar & Minimal Voice UI** — DPI-safe rounded floating chat capsule with aligned controls and wrapped scrollable responses, plus a minimal Voice UI (`VoiceWaveOrbControl`) featuring a single centered glowing circle surrounded by smooth audio waves driven in real time by live mic amplitude / audio level, Mute & Stop controls, and inline OS audio muted/volume warnings.
 - **Chat-to-CDP 11-Field Autofill** — Parses structured `Label: Value` vendor blocks and natural overrides, saves facts to Hindsight Cloud, and fills all 11 fields visibly via Chrome CDP — including both PDF attachments (`GST_Registration_VayuCloud.pdf` and `Cancelled_Cheque_VayuCloud.pdf`) — with DOM readback verification and **without auto-submitting**.
@@ -68,13 +78,14 @@ Append `--demo-fixtures` to launch the optional local Supplier KYC (`http://127.
 ## Verification Snapshot
 
 - Release build (`VendorSyncAI.slnx`): **`0 Warning(s), 0 Error(s)`** across all 14 projects
-- .NET Release tests: `ExecutionProof` **`561 / 561`**, `Voice` **`92 / 92`**, `Layout` **`34 / 34`**, `Desktop` **`500 / 502`** on full pass + **`25 / 25`** targeted `HindsightAgentTests` *(1 live-desktop compositor flake)*
-- Python backend/stack tests (`pytest`): **`30 / 30` passed**
-- C++ native watcher (`test_drop.py`): **PASS** (`.json` `225.7 us`, `.pdf` `226.5 us`, startup + overflow rescan OK)
+- .NET Release tests: `ExecutionProof` **`561 / 561`**, `Voice` **`92 / 92`**, `Layout` **`34 / 34`**, `Desktop` **`519 / 520`** *(incl. 18 new `ComplianceAndLearningTests`; 1 transient live-desktop compositor flake)*
+- Python backend/stack tests (`pytest`): **`32 / 32` passed** *(incl. `pdfplumber`, `rapidocr-onnxruntime` cheque OCR, GSTIN↔PAN & bank-change fraud alerts, formula-safe `.xlsx` fill, duplicate GSTIN, locked-file `_filled.xlsx` fallback, and Hindsight column-mapping learning)*
+- C++ native watcher (`test_drop.py`): **PASS** (`.json` `219.6 us`, `.pdf` `191.8 us`, startup + overflow rescan OK)
+- **Split-Screen WebView2 Live E2E (`:3010`, unsubmitted)**: Cold Run **`0 / 11`**, Hindsight ON **`11 / 11` + 2 PDFs**, Fraud Guard **`HIGH RISK` masked bank-change alert**, Cross-Portal Learned Rule on `:3010/procurement` **`7 / 7` + ISO PDF** (`Accounts email` via `Learned Rule`), **`↗ Open in Chrome`** fallback verified
+- **Excel → Browser Live E2E**: Sample `Vendor_Master_Sample.xlsx` mapped `10` columns (`Tax Reg No → gstin`, `Vendor Acct → bank_account_number`); **`Fill in Browser →`** populated **`9 / 11`** data fields on `:3010/kyc` inside WebView2 with 3 green compliance cards (unsubmitted)
 - `Ollama (qwen3:8b)`: **Live reply verified** on `http://127.0.0.1:11434` (no `<think>` tag leakage)
-- `Hindsight Cloud`: **Live `HTTP 200` on `vendorsync-org-bank`** (`live_cloud` verified; plain-chat auto-retain & fresh-chat recall verified, canary deleted `138 → 137`)
-- `Chrome / Playwright CDP`: **KYC `11/11` fields + 2 PDFs & Procurement `7/7` fields + ISO PDF verified via DOM readback (unsubmitted)**
-- `Clean Shutdown`: **`0` orphan processes, ports `8000` / `3001` / `3010` free**
+- `Hindsight Cloud`: **Live `HTTP 200` on `vendorsync-org-bank`** (`live_cloud` verified; plain-chat auto-retain & fresh-chat recall verified, Cloud + Local Mirror delete sync fixed)
+- `Clean Shutdown`: **`0` orphan `VendorSyncAI*` / `msedgewebview2` processes, ports `8000` / `3001` / `3010` free**
 
 ## Configuration & Security
 

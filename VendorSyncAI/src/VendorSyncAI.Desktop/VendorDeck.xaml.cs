@@ -47,6 +47,8 @@ public partial class VendorDeck : UserControl
             if ((await Host.Post("memory/clear-mirror"))["cleared"]?.GetValue<bool>() != true)
                 throw new InvalidOperationException("Supplier mirror could not be cleared.");
         };
+        vm.BackendPost = (path, body, token) => Host.Post(path, body, token);
+        vm.BackendPostForm = (path, form, token) => Host.PostForm(path, form, token);
         assistant = open;
         Display(0);
         Launchers.IsEnabled = false;
@@ -498,9 +500,9 @@ public partial class VendorDeck : UserControl
     private void Navigate(object sender, RoutedEventArgs e) => Display(int.Parse((string)((Button)sender).Tag));
     private void Display(int index)
     {
-        if (index is 4 or 6 or 7)
+        if (index is 4 or 6 or 7 or 8)
         {
-            if (!vm.Busy) assistant(index switch { 6 => "BrowserAutopilot", 7 => "Memory", _ => "Conversation" });
+            if (!vm.Busy) assistant(index switch { 6 => "BrowserAutopilot", 7 => "Memory", 8 => "ExcelAutopilot", _ => "Conversation" });
             return;
         }
         page = index;

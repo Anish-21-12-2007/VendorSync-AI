@@ -13,10 +13,17 @@ namespace VendorSyncAI.Desktop;
 internal sealed class AutopilotFieldViewModel : Observable
 {
     private string value = "";
-    private string sourceBadge = "Needs answer";
+    private string sourceBadge = "Needs Input";
+    private string sourceKind = "NeedsInput";
+    private string whyProvenance = "No memory source recorded yet.";
+    private bool isWhyExpanded;
+    private bool hasComplianceError;
+    private string complianceNote = "";
+    private bool isConflict;
     private bool isAutoFilled;
     private bool isFilledInChrome;
     public bool IsPersisted { get; set; }
+    public string AutoFilledOriginalValue { get; set; } = "";
 
     public string FieldId { get; init; } = "";
     public string Label { get; init; } = "";
@@ -43,6 +50,12 @@ internal sealed class AutopilotFieldViewModel : Observable
         }
     }
     public string SourceBadge { get => sourceBadge; set => Set(ref sourceBadge, value); }
+    public string SourceKind { get => sourceKind; set => Set(ref sourceKind, value); }
+    public string WhyProvenance { get => whyProvenance; set => Set(ref whyProvenance, value); }
+    public bool IsWhyExpanded { get => isWhyExpanded; set => Set(ref isWhyExpanded, value); }
+    public bool HasComplianceError { get => hasComplianceError; set => Set(ref hasComplianceError, value); }
+    public string ComplianceNote { get => complianceNote; set => Set(ref complianceNote, value); }
+    public bool IsConflict { get => isConflict; set => Set(ref isConflict, value); }
     public bool IsAutoFilled { get => isAutoFilled; set { if (Set(ref isAutoFilled, value)) Changed(nameof(NeedsAnswer)); } }
     public bool IsFilledInChrome { get => isFilledInChrome; set => Set(ref isFilledInChrome, value); }
     public bool NeedsAnswer => !IsAutoFilled && string.IsNullOrWhiteSpace(Value);
@@ -282,6 +295,7 @@ internal sealed partial class WorkspaceViewModel
         AttachSignedIn = isProductionStore;
 
         BrowserAutopilotPage = new(() => Navigate("BrowserAutopilot"), () => Editable);
+        InitializeExcelAutopilot();
         TestHindsightConnectionCommand = new(() => _ = TestHindsightConnectivityAsync(), () => !closing);
         AddHindsightRuleCommand = new(AddHindsightRuleFromMemoryView);
         AutopilotAnalyzeCommand = new(() => _ = AnalyzeUrlInVisibleChromeAsync(AutopilotUrlInput), () => AutopilotCanInteract);
@@ -526,12 +540,13 @@ internal sealed partial class WorkspaceViewModel
             }
             else if (item != null)
             {
-                var removed = hindsightClient.GetCachedItems().FirstOrDefault(i => i.Id == item.Id);
+                var removed = hindsightClient.GetCachedItems().FirstOrDefault(i =>
+                    i.Id == item.Id || (item.DocumentId != null && i.DocumentId == item.DocumentId));
                 if (memoryStore != null && removed != null)
                     foreach (var local in memoryStore.ListAll().Where(l => l.Value == removed.Value &&
                         (HindsightClient.MemoryKey(l.Key) == removed.Key || removed.Key == "user_name" && l.Key.Contains("name", StringComparison.OrdinalIgnoreCase))))
                         memoryStore.Delete(local.Id);
-                ok = await hindsightClient.DeleteItemAsync(item);
+                ok = await hindsightClient.DeleteItemAsync(removed ?? item);
             }
             else
             {
