@@ -4,11 +4,11 @@
 
 ![.NET 10 WPF](https://img.shields.io/badge/.NET_10-WPF_Desktop-512BD4?style=flat-square&logo=dotnet) ![Python FastAPI](https://img.shields.io/badge/Python_3.12-FastAPI-009688?style=flat-square&logo=fastapi) ![Ollama qwen3:8b](https://img.shields.io/badge/Ollama-qwen3%3A8b-111827?style=flat-square) ![Hindsight Memory](https://img.shields.io/badge/Hindsight-Cloud_%2B_Local_Mirror-4F46E5?style=flat-square) ![Band AI Desktop](https://img.shields.io/badge/Band_AI-Desktop_Companion-2563EB?style=flat-square) ![WebView2](https://img.shields.io/badge/WebView2-Split--Screen_Browser-0078D4?style=flat-square) ![Build](https://img.shields.io/badge/Release_Build-0_Warnings_%7C_0_Errors-16A34A?style=flat-square)
 
-[Demo Video](#watch-the-demo) · [How Hindsight & Band AI Work](#core-technology-breakdown) · [Visual Showcase](#visual-feature-showcase) · [Architecture](#architecture-overview) · [Quick Start](#quick-start) · [Verification](#verification-snapshot)
+[Demo Video](#demo-video) · [Live Excel Sync](#live-excel-auto-fill--sync) · [How Hindsight & Band AI Work](#core-technology-breakdown) · [Visual Showcase](#visual-feature-showcase) · [Architecture](#architecture-overview) · [Quick Start](#quick-start) · [Verification](#verification-snapshot)
 
 ![VendorSync AI Chat-First Workspace](docs/media/01_chat_first_workspace.png)
 
-> **Watch the full walkthrough:** [docs/media/vendorsync_demo.mp4](docs/media/vendorsync_demo.mp4)
+> **Demo Video:** _Add your public YouTube walkthrough URL here once uploaded._ ([Skip to Live Excel Sync](#live-excel-auto-fill--sync))
 
 VendorSync AI replaces scattered vendor-onboarding tabs, spreadsheets, and manual copy-pasting with a **single Chat-First Windows desktop workspace**. Connect an `.xlsx` workbook, drop PDFs or cheque photos, paste any supplier portal link, talk in Voice Mode, and let persistent agent memory handle disambiguation, learned portal rules, formula-safe Excel updates, and bank-change fraud protection — **all while keeping Submit strictly manual**.
 
@@ -41,6 +41,26 @@ Every core platform has a concrete, verified role in the production workflow:
 
 ---
 
+## Live Excel Auto-Fill & Sync
+
+Connect any existing `.xlsx` workbook directly from the top **Connected Excel** bar (or create a brand-new workbook straight from Chat), send natural-language or numbered vendor details, drop PDFs/cheque photos (`pdfplumber` + offline `rapidocr-onnxruntime`), and write **formula-safe** rows (`openpyxl`) directly to disk while retaining vendor profiles and learned column mappings in Hindsight.
+
+### Chat-to-Excel Sync (Connected Workbook + Saved Confirmation)
+VendorSync AI connects to an existing Desktop workbook (`VANDERSYNC_AI.xlsx`), extracts all structured fields from `"Remember and add to excel: ..."`, retains the entity profile, and confirms the exact row written without ever triggering browser/Chrome autofill.
+
+![Live Chat-to-Excel Sync with Connected Excel Pill](docs/media/excel_chat_sync.png)
+
+### Filled Excel Workbook Verified on Disk (Auto-Created Headers & All 10 Columns)
+Opening `VANDERSYNC_AI.xlsx` in Microsoft Excel confirms all 10 auto-created headers and every extracted value written verbatim — preserving any existing rows, formatting, and formulas (`=IF`, `=COUNTA`, `=SUM`).
+
+![Filled VANDERSYNC_AI.xlsx Workbook Opened in Microsoft Excel](docs/media/excel_sheet_filled.png)
+
+- **Single & Bulk Writes:** Supports `"Remember and add to excel: ..."`, numbered multi-vendor batches (`1. ... 2. ... 3. ...`), and copying saved Hindsight profiles into a new workbook (`"Fill this connected excel sheet with the same vendor details you saved for ..."`).
+- **PDF / Photo OCR + Fraud Checks:** Drop supplier PDFs or scanned cheque images directly into Chat (`pdfplumber` + `rapidocr-onnxruntime`) to extract fields and verify GSTIN↔PAN, IFSC, and bank-change alerts before saving.
+- **Formula-Safe & Schema-Aware:** Never overwrites Excel formulas, flags duplicate GSTINs, learns custom column headers in Hindsight (`Tax Reg No → GSTIN`, `Vendor Acct → Bank Account`), and falls back cleanly to `<name>_updated.xlsx` if Microsoft Excel holds a file lock.
+
+---
+
 ## Visual Feature Showcase
 
 ### 1. Chat-First Workspace (3-Item Sidebar + Connected Excel + Built-In WebView2)
@@ -70,10 +90,10 @@ Maps custom workbook headers (`Tax Reg No → gstin`, `Vendor Acct → bank_acco
 
 ---
 
-## Watch the Demo
+## Demo Video
 
-- **Local MP4 Recording:** [docs/media/vendorsync_demo.mp4](docs/media/vendorsync_demo.mp4)
-- **Public YouTube Walkthrough:** _Link placeholder — add your public YouTube demo URL here once uploaded._
+- **Public YouTube Walkthrough:** _Link placeholder — paste your public YouTube demo link here once uploaded._
+- All live feature captures above are stored as lightweight PNG screenshots in `docs/media/`.
 
 ---
 
